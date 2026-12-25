@@ -204,13 +204,25 @@ func TestIncomingScalarLimits(t *testing.T) {
 // TestOutgoingRequiresExplicitContext 验证出站构建不将 nil 伪装成无请求身份的后台调用。
 func TestOutgoingRequiresExplicitContext(t *testing.T) {
 	target := service.OutgoingTarget{TargetMethod: "GRPC", TargetPath: "/B/Get"}
-	if _, err := service.BuildOutgoingContext(context.Background(), target, "A-token"); err != nil {
-		t.Fatalf("explicit background context failed: %v", err)
+	for _, tc := range []struct {
+		name      string
+		ctx       context.Context
+		wantPanic bool
+	}{
+		{name: "background", ctx: context.Background()},
+		{name: "missing", wantPanic: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.wantPanic {
+				defer func() {
+					if recover() == nil {
+						t.Fatal("nil context was silently accepted")
+					}
+				}()
+			}
+			if _, err := service.BuildOutgoingContext(tc.ctx, target, "A-token"); err != nil {
+				t.Fatalf("build outgoing context: %v", err)
+			}
+		})
 	}
-	defer func() {
-		if recover() == nil {
-			t.Fatal("nil context was silently accepted")
-		}
-	}()
-	_, _ = service.BuildOutgoingContext(nil, target, "A-token")
 }
