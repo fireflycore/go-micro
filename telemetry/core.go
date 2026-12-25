@@ -8,7 +8,6 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -43,7 +42,7 @@ func NewProviders(config *Config, source *Resource) (*Providers, error) {
 	p := &Providers{}
 
 	// 1. 创建 Resource
-	res, err := newResource(source)
+	res, err := newResource(resource.Default(), source)
 	if err != nil {
 		return nil, err
 	}
@@ -89,14 +88,14 @@ func NewProviders(config *Config, source *Resource) (*Providers, error) {
 		}
 		p.LoggerProvider = lp
 		// 设置全局 LoggerProvider
-		global.SetLoggerProvider(lp)
+		otel.SetLoggerProvider(lp)
 	}
 
 	return p, nil
 }
 
 // newResource 构造所有 OTel 信号共用的服务身份资源。
-func newResource(source *Resource) (*resource.Resource, error) {
+func newResource(base *resource.Resource, source *Resource) (*resource.Resource, error) {
 	attrs := []attribute.KeyValue{
 		semconv.ServiceName(source.ServiceName),
 		semconv.ServiceVersion(source.ServiceVersion),
@@ -107,10 +106,9 @@ func newResource(source *Resource) (*resource.Resource, error) {
 	if source.Environment != "" {
 		attrs = append(attrs, attribute.String("deployment.environment", source.Environment))
 	}
-	return resource.Merge(
-		resource.Default(),
-		resource.NewWithAttributes(semconv.SchemaURL, attrs...),
-	)
+	// 服务属性沿用 SDK 默认资源的 Schema。下游独立升级 SDK 时，固定的
+	// semconv.SchemaURL 可能与默认资源冲突，导致所有信号初始化失败。
+	return resource.Merge(base, resource.NewSchemaless(attrs...))
 }
 
 func (p *Providers) Shutdown() error {

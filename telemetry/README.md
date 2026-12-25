@@ -43,25 +43,25 @@ type Resource struct {
 }
 ```
 
-内部会基于这组字段构造 OTel Resource：
+[newResource](core.go) 将服务属性合并到 SDK 默认资源，供链路、指标和日志共用。
 
 ```go
-resource.Merge(
-  resource.Default(),
-  resource.NewWithAttributes(
-    semconv.SchemaURL,
+attrs := []attribute.KeyValue{
     semconv.ServiceName(source.ServiceName),
     semconv.ServiceVersion(source.ServiceVersion),
     semconv.ServiceNamespace(source.ServiceNamespace),
     semconv.ServiceInstanceID(source.ServiceInstanceId),
     attribute.String("service.id", source.ServiceId),
-    attribute.String("deployment.environment", source.Environment),
-  ),
-)
+}
+if source.Environment != "" {
+    attrs = append(attrs, attribute.String("deployment.environment", source.Environment))
+}
+return resource.Merge(base, resource.NewSchemaless(attrs...))
 ```
 
-这部分是所有信号的共同“身份标签”。`resource.Default()` 会保留 OTel 默认资源字段（如 `service.name` 默认值与 `telemetry.sdk.*`），并叠加服务标准语义字段（`service.name/service.version/service.namespace/service.instance.id`）和项目自定义字段（`service.id`）。
-字段语义建议为：`service.id` 表示服务父级标识（对应 `app_id`），`service.instance.id` 表示该服务下的具体实例，`deployment.environment` 表示服务运行环境；平台检索与聚合优先使用标准字段 `service.name/service.namespace/service.instance.id`，`service.id` 作为业务维度补充字段。
+`base` 来自 `resource.Default()`。合并时保留 SDK 的 Schema 和 `telemetry.sdk.*` 等默认属性，同名字段以服务提供的值为准。下游更新 SDK 后，默认资源的 Schema 可能变化。给服务属性单独指定固定的 Schema 会使合并返回冲突错误。
+
+检索时可按 `service.name`、`service.namespace`、`service.instance.id` 聚合。`service.id` 对应服务所属应用的 `app_id`，`service.instance.id` 标识具体实例。只有环境非空时才写入服务提供的 `deployment.environment`。
 
 ### 2.2 Propagator：跨进程传播 Trace 上下文
 
@@ -102,7 +102,7 @@ Prometheus 会通过 HTTP 拉取 `/metrics`，所以这里 exporter 不是“pus
 
 1. 创建 OTLP Log exporter（gRPC）
 2. 创建 `sdklog.LoggerProvider`，使用 batch processor 异步导出
-3. 设置 Logs 全局 provider：`global.SetLoggerProvider(...)`
+3. 设置 Logs 全局 provider：`otel.SetLoggerProvider(...)`
 
 ## 3. telemetry 如何与 zap 协作（otelzap）
 
