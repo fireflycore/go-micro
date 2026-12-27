@@ -143,6 +143,7 @@ var defaultDNSConfig = DNSConfig{}.normalize()
 // 它只做一件事：组装标准 DNS。
 // 它不做实例发现、不做节点选择，也不做后端适配。
 type DNSManager struct {
+	// 用于解析内部服务域名的配置。
 	config *DNSConfig
 }
 
@@ -212,8 +213,12 @@ func (m *DNSManager) Normalize(dns *DNS) *DNS {
 func (m *DNSManager) Build(dns *DNS) (*Target, error) {
 	// 先拿到可直接复用的配置指针，避免多次生成副本。
 	config := m.configOrDefault()
-	// 先补齐默认值。
-	dns = m.Normalize(dns)
+	// 同一 caller 的并发调用会共享目标。仅在本次调用的副本上补齐默认值。
+	var local DNS
+	if dns != nil {
+		local = *dns
+	}
+	dns = m.Normalize(&local)
 	// 再校验最小必要字段。
 	if err := validateDNS(dns); err != nil {
 		return &Target{}, err

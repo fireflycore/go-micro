@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fireflycore/go-micro/authz"
 	"github.com/fireflycore/go-micro/constant"
+	"github.com/fireflycore/go-micro/service"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
@@ -64,13 +66,16 @@ func BenchmarkDNSManagerBuild(b *testing.B) {
 
 func BenchmarkConnectionManagerDialCachedParallel(b *testing.B) {
 	// 固定一个可命中缓存的服务标识。
-	dns := &DNS{Service: "auth", Namespace: "default"}
+	dns := &DNS{
+		Service:   "auth",
+		Namespace: "default",
+	}
 	// 所有并发 worker 共享同一个上下文即可。
 	ctx := context.Background()
 
 	b.Run("baseline_old", func(b *testing.B) {
 		// 构造旧版连接管理器。
-		manager := newOldConnectionManager()
+		manager := initOldConnectionManager()
 		// 先预热一次连接缓存，保证 benchmark 关注缓存命中路径。
 		conn, err := manager.Dial(ctx, dns)
 		if err != nil {
@@ -93,7 +98,9 @@ func BenchmarkConnectionManagerDialCachedParallel(b *testing.B) {
 	b.Run("optimized", func(b *testing.B) {
 		// 构造当前优化后的连接管理器。
 		manager, err := NewConnectionManager(ConnectionManagerOptions{
-			DNSManager: NewDNSManager(&DNSConfig{DefaultPort: 9090}),
+			DNSManager: NewDNSManager(&DNSConfig{
+				DefaultPort: 9090,
+			}),
 			DialFunc: func(ctx context.Context, target Target, options []grpc.DialOption) (*grpc.ClientConn, error) {
 				// 这里返回空连接对象即可，benchmark 关注的是管理器内部开销。
 				return &grpc.ClientConn{}, nil
@@ -128,11 +135,17 @@ func BenchmarkUnaryInvokerInvoke(b *testing.B) {
 		"x-request-id", "req-1",
 	))
 	// 固定一个被调用服务。
-	dns := &DNS{Service: "auth", Namespace: "default"}
+	dns := &DNS{
+		Service:   "auth",
+		Namespace: "default",
+	}
 	// 构造统一调用器，并用假的 Dialer/InvokeFunc 避免真实网络开销干扰。
 	invoker := &UnaryInvoker{
-		Dialer:                   testDialer{conn: &grpc.ClientConn{}},
-		ServiceAuthorityProvider: fixedServiceAuthorityProvider("benchmark-service-token"), // 固定凭证，排除外部获取耗时。
+		Dialer: testDialer{
+			conn: &grpc.ClientConn{},
+		},
+		// 固定凭证，排除外部获取耗时。
+		ServiceAuthorityProvider: fixedServiceAuthorityProvider("benchmark-service-token"),
 		Timeout:                  3 * time.Second,
 		InvokeFunc: func(ctx context.Context, conn *grpc.ClientConn, method string, req any, resp any, options ...grpc.CallOption) error {
 			// 消费连接对象，防止调用被优化掉。
@@ -163,7 +176,9 @@ func BenchmarkRemoteServiceManagedInvoke(b *testing.B) {
 	// 预注册两组业务服务，模拟真实多服务装配场景。
 	services := NewRemoteServiceManaged(
 		&UnaryInvoker{
-			Dialer:                   testDialer{conn: &grpc.ClientConn{}},
+			Dialer: testDialer{
+				conn: &grpc.ClientConn{},
+			},
 			ServiceAuthorityProvider: fixedServiceAuthorityProvider("benchmark-service-token"),
 			InvokeFunc: func(ctx context.Context, conn *grpc.ClientConn, method string, req any, resp any, options ...grpc.CallOption) error {
 				// 消费连接对象，防止编译器消除。
@@ -171,8 +186,14 @@ func BenchmarkRemoteServiceManagedInvoke(b *testing.B) {
 				return nil
 			},
 		},
-		DNS{Service: "auth", Namespace: "default"},
-		DNS{Service: "app", Namespace: "default"},
+		DNS{
+			Service:   "auth",
+			Namespace: "default",
+		},
+		DNS{
+			Service:   "app",
+			Namespace: "default",
+		},
 	)
 
 	b.Run("baseline_old", func(b *testing.B) {
@@ -241,16 +262,22 @@ func oldBuildDNSManagerTarget(manager *DNSManager, dns *DNS) (*Target, error) {
 
 // oldConnectionManager 模拟优化前“整段 Dial 持有互斥锁”的实现。
 type oldConnectionManager struct {
-	mu      sync.Mutex                  // 模拟旧实现覆盖整个拨号过程的互斥锁。
-	options ConnectionManagerOptions    // 目标解析和假拨号函数配置。
-	conns   map[string]*grpc.ClientConn // 按解析后的 gRPC 目标缓存连接。
-	closed  bool                        // 模拟管理器关闭状态。
+	// 模拟旧实现覆盖整个拨号过程的互斥锁。
+	mu sync.Mutex
+	// 目标解析和假拨号函数配置。
+	options ConnectionManagerOptions
+	// 按解析后的 gRPC 目标缓存连接。
+	conns map[string]*grpc.ClientConn
+	// 模拟管理器关闭状态。
+	closed bool
 }
 
-func newOldConnectionManager() *oldConnectionManager {
+func initOldConnectionManager() *oldConnectionManager {
 	return &oldConnectionManager{
 		options: ConnectionManagerOptions{
-			DNSManager: NewDNSManager(&DNSConfig{DefaultPort: 9090}),
+			DNSManager: NewDNSManager(&DNSConfig{
+				DefaultPort: 9090,
+			}),
 			DialFunc: func(ctx context.Context, target Target, options []grpc.DialOption) (*grpc.ClientConn, error) {
 				// 基准里不做真实网络拨号。
 				return &grpc.ClientConn{}, nil
@@ -298,7 +325,10 @@ func oldUnaryInvoke(u *UnaryInvoker, ctx context.Context, dns *DNS, method strin
 	}
 
 	// 对比旧调用结构时仍使用当前凭证规则，避免基准绕过身份边界。
-	resolvedMetadata, err := resolveOutgoingMetadata(ctx, u.ServiceAuthorityProvider)
+	resolvedMetadata, err := authz.PrepareOutgoingAuthorityMetadata(ctx, service.OutgoingTarget{
+		TargetMethod: constant.RequestMethodGrpcString,
+		TargetPath:   method,
+	}, u.ServiceAuthorityProvider)
 	if err != nil {
 		return err
 	}

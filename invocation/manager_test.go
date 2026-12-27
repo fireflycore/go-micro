@@ -14,7 +14,9 @@ func TestConnectionManager_Dial_CachesByResolvedTarget(t *testing.T) {
 	var dialCount atomic.Int32
 
 	manager, err := NewConnectionManager(ConnectionManagerOptions{
-		DNSManager: NewDNSManager(&DNSConfig{DefaultPort: 9090}),
+		DNSManager: NewDNSManager(&DNSConfig{
+			DefaultPort: 9090,
+		}),
 		DialFunc: func(ctx context.Context, target Target, options []grpc.DialOption) (*grpc.ClientConn, error) {
 			dialCount.Add(1)
 			return grpc.NewClient("passthrough:///auth.default.svc.cluster.local:9090", grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -49,7 +51,9 @@ func TestConnectionManager_Dial_CachesByResolvedTarget(t *testing.T) {
 
 func TestConnectionManager_Dial_AfterCloseReturnsError(t *testing.T) {
 	manager, err := NewConnectionManager(ConnectionManagerOptions{
-		DNSManager: NewDNSManager(&DNSConfig{DefaultPort: 9090}),
+		DNSManager: NewDNSManager(&DNSConfig{
+			DefaultPort: 9090,
+		}),
 		DialFunc: func(ctx context.Context, target Target, options []grpc.DialOption) (*grpc.ClientConn, error) {
 			return grpc.NewClient("passthrough:///auth.default.svc.cluster.local:9090", grpc.WithTransportCredentials(insecure.NewCredentials()))
 		},
@@ -121,7 +125,10 @@ func TestConnectionManager_Dial_PropagatesDialError(t *testing.T) {
 		t.Fatalf("expected nil error, got %v", err)
 	}
 
-	_, err = manager.Dial(context.Background(), &DNS{Service: "auth", Namespace: "default"})
+	_, err = manager.Dial(context.Background(), &DNS{
+		Service:   "auth",
+		Namespace: "default",
+	})
 	if !errors.Is(err, expectedErr) {
 		t.Fatalf("expected %v, got %v", expectedErr, err)
 	}

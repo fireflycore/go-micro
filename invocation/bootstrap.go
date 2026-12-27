@@ -24,7 +24,11 @@ type BootstrapUnaryInvoker struct {
 
 // NewBootstrapUnaryInvoker 创建独立的凭证获取调用器，不作为普通业务调用回退。
 func NewBootstrapUnaryInvoker(dialer Dialer, timeout time.Duration, method string) *BootstrapUnaryInvoker {
-	return &BootstrapUnaryInvoker{dialer: dialer, timeout: timeout, method: method}
+	return &BootstrapUnaryInvoker{
+		dialer:  dialer,
+		timeout: timeout,
+		method:  method,
+	}
 }
 
 // Invoke 只放行绑定方法，并显式以空 metadata 发起调用。

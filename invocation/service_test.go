@@ -11,9 +11,19 @@ import (
 
 func TestRemoteServiceManaged_Caller_ReturnsConfiguredService(t *testing.T) {
 	services := NewRemoteServiceManaged(
-		&UnaryInvoker{Dialer: testDialer{conn: &grpc.ClientConn{}}},
-		DNS{Service: "auth", Namespace: "default"},
-		DNS{Service: "app", Namespace: "default"},
+		&UnaryInvoker{
+			Dialer: testDialer{
+				conn: &grpc.ClientConn{},
+			},
+		},
+		DNS{
+			Service:   "auth",
+			Namespace: "default",
+		},
+		DNS{
+			Service:   "app",
+			Namespace: "default",
+		},
 	)
 
 	caller, err := services.Caller("auth")
@@ -27,7 +37,9 @@ func TestRemoteServiceManaged_Caller_ReturnsConfiguredService(t *testing.T) {
 
 func TestRemoteServiceManaged_Invoke_UsesSharedInvokerAndServiceAuthority(t *testing.T) {
 	invoker := &UnaryInvoker{
-		Dialer:                   testDialer{conn: &grpc.ClientConn{}},
+		Dialer: testDialer{
+			conn: &grpc.ClientConn{},
+		},
 		ServiceAuthorityProvider: fixedServiceAuthorityProvider("config-service-token"),
 		InvokeFunc: func(ctx context.Context, conn *grpc.ClientConn, method string, req any, resp any, options ...grpc.CallOption) error {
 			md, ok := metadata.FromOutgoingContext(ctx)
@@ -43,8 +55,14 @@ func TestRemoteServiceManaged_Invoke_UsesSharedInvokerAndServiceAuthority(t *tes
 
 	services := NewRemoteServiceManaged(
 		invoker,
-		DNS{Service: "auth", Namespace: "default"},
-		DNS{Service: "app", Namespace: "default"},
+		DNS{
+			Service:   "auth",
+			Namespace: "default",
+		},
+		DNS{
+			Service:   "app",
+			Namespace: "default",
+		},
 	)
 
 	err := services.Invoke(
@@ -60,7 +78,10 @@ func TestRemoteServiceManaged_Invoke_UsesSharedInvokerAndServiceAuthority(t *tes
 }
 
 func TestRemoteServiceManaged_Caller_ReturnsNotFoundForUnknownService(t *testing.T) {
-	services := NewRemoteServiceManaged(nil, DNS{Service: "auth", Namespace: "default"})
+	services := NewRemoteServiceManaged(nil, DNS{
+		Service:   "auth",
+		Namespace: "default",
+	})
 
 	_, err := services.Caller("billing")
 	if err != ErrRemoteServiceNotFound {
@@ -69,7 +90,10 @@ func TestRemoteServiceManaged_Caller_ReturnsNotFoundForUnknownService(t *testing
 }
 
 func TestRemoteServiceManaged_DNS_ReturnsClone(t *testing.T) {
-	services := NewRemoteServiceManaged(nil, DNS{Service: "auth", Namespace: "default"})
+	services := NewRemoteServiceManaged(nil, DNS{
+		Service:   "auth",
+		Namespace: "default",
+	})
 
 	dns, err := services.DNS("auth")
 	if err != nil {
@@ -87,7 +111,10 @@ func TestRemoteServiceManaged_DNS_ReturnsClone(t *testing.T) {
 }
 
 func TestRemoteServiceManaged_Invoke_ReturnsErrorWhenInvokerMissing(t *testing.T) {
-	services := NewRemoteServiceManaged(nil, DNS{Service: "auth", Namespace: "default"})
+	services := NewRemoteServiceManaged(nil, DNS{
+		Service:   "auth",
+		Namespace: "default",
+	})
 
 	err := services.Invoke(context.Background(), "auth", "/acme.auth.v1.AuthService/Check", &struct{}{}, &struct{}{})
 	if err != ErrInvokerDialerIsNil {
@@ -97,8 +124,14 @@ func TestRemoteServiceManaged_Invoke_ReturnsErrorWhenInvokerMissing(t *testing.T
 
 func TestRemoteServiceManaged_New_SkipsEmptyServiceName(t *testing.T) {
 	services := NewRemoteServiceManaged(nil,
-		DNS{Service: "auth", Namespace: "default"},
-		DNS{Service: " ", Namespace: "default"},
+		DNS{
+			Service:   "auth",
+			Namespace: "default",
+		},
+		DNS{
+			Service:   " ",
+			Namespace: "default",
+		},
 	)
 
 	if _, err := services.DNS("auth"); err != nil {

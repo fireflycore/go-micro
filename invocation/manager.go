@@ -27,6 +27,7 @@ type ConnectionManagerOptions struct {
 	DialOptions []grpc.DialOption
 }
 
+// connectionManagerConfig 保存连接管理器初始化时归一化的拨号参数。
 type connectionManagerConfig struct {
 	// dnsManager 保存标准 DNS 目标构建器。
 	dnsManager *DNSManager
@@ -56,11 +57,11 @@ func (o ConnectionManagerOptions) normalize() *connectionManagerConfig {
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 		}
-		// 默认选项场景到这里即可返回。
-		return config
+	} else {
+		config.dialOptions = append([]grpc.DialOption(nil), o.DialOptions...)
 	}
-	// 对外部传入的切片做一次复制，避免后续被调用方继续修改。
-	config.dialOptions = append(make([]grpc.DialOption, 0, len(o.DialOptions)), o.DialOptions...)
+	// 自定义凭据和服务配置也不能打开策略重试。未交付的透明重试仍由 gRPC 管理。
+	config.dialOptions = append(config.dialOptions, grpc.WithDisableRetry())
 	return config
 }
 
@@ -69,7 +70,7 @@ func (o ConnectionManagerOptions) normalize() *connectionManagerConfig {
 // 它把“业务服务 DNS -> 目标解析 -> 连接缓存”统一收敛在一处，
 // 让业务层无需关心：
 // - target 拼装；
-// - resolver scheme；
+// - 名称解析器的协议；
 // - 拨号选项；
 // - 多次调用的连接复用。
 type ConnectionManager struct {
@@ -127,7 +128,6 @@ func DefaultDialFunc(_ context.Context, target Target, options []grpc.DialOption
 // - 端口覆盖、cluster domain、resolver scheme 的变化都能体现在缓存键上。
 func (m *ConnectionManager) Dial(ctx context.Context, dns *DNS) (*grpc.ClientConn, error) {
 	// 先通过 DNS 管理器把业务服务描述转换成稳定目标。
-	// 通过 DNS 管理器把业务服务配置转成最终目标。
 	target, err := m.config.dnsManager.Build(dns)
 	if err != nil {
 		return nil, err

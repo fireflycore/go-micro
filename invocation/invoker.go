@@ -2,6 +2,7 @@ package invocation
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/fireflycore/go-micro/authz"
@@ -132,28 +133,26 @@ func (u *UnaryInvoker) Invoke(ctx context.Context, dns *DNS, method string, req 
 	return invokeFunc(outCtx, conn, method, req, resp, callOptions...)
 }
 
-// resolveOutgoingMetadata 复用统一白名单构建，不从原始 transport metadata 回退。
-func resolveOutgoingMetadata(ctx context.Context, serviceAuthorityProvider authz.ServiceAuthorityProvider) (metadata.MD, error) {
-	return authz.PrepareOutgoingAuthorityMetadata(ctx, service.OutgoingTarget{}, serviceAuthorityProvider)
-}
-
 // NewOutgoingCallContext 基于父 context、metadata 和 timeout 构造新的 gRPC 出站 context。
 //
 // 这里保留父 context 的取消信号与已有 deadline，
 // 避免像旧实现那样切断上游取消传播。
 // parent 必须非 nil；后台调用应显式传入自己的生命周期 context。
 func NewOutgoingCallContext(parent context.Context, md metadata.MD, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if md == nil {
-		// gRPC metadata 上下文要求可写的 metadata 容器，这里统一兜底一份空 map。
-		md = metadata.New(nil)
-	} else {
-		// 防御式复制，避免外部继续修改 md 时影响当前调用。
-		md = md.Copy()
+	// 只复制业务元数据，代理路由、重试和超时由调用链统一控制。
+	clean := make(metadata.MD, len(md))
+	for key, values := range md {
+		k := strings.ToLower(key)
+		if k == "x-sidecar-subset-version" || strings.HasPrefix(k, "x-envoy-") || k == "grpc-timeout" {
+			continue
+		}
+		clean[k] = append(clean[k], values...)
 	}
-
-	return newOutgoingCallContextWithOwnedMetadata(parent, md, timeout)
+	ctx := metadata.NewOutgoingContext(parent, clean)
+	return context.WithTimeout(ctx, normalizeInvokeTimeout(timeout))
 }
 
+// normalizeInvokeTimeout 规范化单次调用的超时设置。
 func normalizeInvokeTimeout(timeout time.Duration) time.Duration {
 	// 非正数统一回落到框架默认超时。
 	if timeout <= 0 {
@@ -161,12 +160,4 @@ func normalizeInvokeTimeout(timeout time.Duration) time.Duration {
 	}
 	// 已配置超时时直接返回。
 	return timeout
-}
-
-// newOutgoingCallContextWithOwnedMetadata 假定 md 已经归当前调用独占持有，不再重复复制。
-func newOutgoingCallContextWithOwnedMetadata(parent context.Context, md metadata.MD, timeout time.Duration) (context.Context, context.CancelFunc) {
-	// 先把 metadata 挂载到出站上下文。
-	ctx := metadata.NewOutgoingContext(parent, md)
-	// 再统一施加超时控制。
-	return context.WithTimeout(ctx, normalizeInvokeTimeout(timeout))
 }

@@ -15,8 +15,10 @@ import (
 
 // testDialer 隔离真实网络，分别模拟连接成功与拨号失败。
 type testDialer struct {
-	conn *grpc.ClientConn // 供测试调用函数接收的连接占位对象。
-	err  error            // 预设拨号错误；用于验证错误传递。
+	// 供测试调用函数接收的连接占位对象。
+	conn *grpc.ClientConn
+	// 预设拨号错误；用于验证错误传递。
+	err error
 }
 
 func (d testDialer) Dial(context.Context, *DNS) (*grpc.ClientConn, error) { return d.conn, d.err }
@@ -31,7 +33,8 @@ func (p fixedServiceAuthorityProvider) ServiceAuthority(context.Context) (string
 
 // failingServiceAuthorityProvider 模拟当前服务无法获取凭证。
 type failingServiceAuthorityProvider struct {
-	err error // 获取凭证失败时返回的预设错误。
+	// 获取凭证失败时返回的预设错误。
+	err error
 }
 
 func (p failingServiceAuthorityProvider) ServiceAuthority(context.Context) (string, error) {
@@ -42,7 +45,11 @@ func (p failingServiceAuthorityProvider) ServiceAuthority(context.Context) (stri
 func privateContext(t *testing.T) context.Context {
 	t.Helper()
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.UserAuthority, "user-token", constant.AuthzSign, "old"),
-		service.BuildContextOptions{ServiceAppId: "A", ServiceMethod: "POST", ServicePath: "/a"})
+		service.BuildContextOptions{
+			ServiceAppId:  "A",
+			ServiceMethod: "POST",
+			ServicePath:   "/a",
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +104,7 @@ func TestInvokeErrors(t *testing.T) {
 	if err := u.Invoke(context.Background(), nil, "/B/Get", nil, nil); !errors.Is(err, expected) {
 		t.Fatal(err)
 	}
-	u.ServiceAuthorityProvider = failingServiceAuthorityProvider{expected}
+	u.ServiceAuthorityProvider = failingServiceAuthorityProvider{err: expected}
 	if err := u.Invoke(context.Background(), nil, "/B/Get", nil, nil); !errors.Is(err, expected) {
 		t.Fatal(err)
 	}
@@ -147,20 +154,31 @@ func TestOutgoingCallsRequireExplicitContext(t *testing.T) {
 	b := NewBootstrapUnaryInvoker(testDialer{conn: &grpc.ClientConn{}}, time.Second, "/auth/Issue")
 	b.InvokeFunc = invoke
 	for _, tc := range []struct {
-		name string                      // 三种出站入口遵守相同的父 context 契约。
-		call func(context.Context) error // 只替换父 context，其余调用依赖保持有效。
+		// 三种出站入口遵守相同的父 context 契约。
+		name string
+		// 只替换父 context，其余调用依赖保持有效。
+		call func(context.Context) error
 	}{
-		{name: "unary", call: func(ctx context.Context) error {
-			return u.Invoke(ctx, nil, "/B/Get", nil, nil)
-		}},
-		{name: "bootstrap", call: func(ctx context.Context) error {
-			return b.Invoke(ctx, nil, "/auth/Issue", nil, nil)
-		}},
-		{name: "outgoing_context", call: func(ctx context.Context) error {
-			out, cancel := NewOutgoingCallContext(ctx, metadata.MD{}, time.Second)
-			defer cancel()
-			return out.Err()
-		}},
+		{
+			name: "unary",
+			call: func(ctx context.Context) error {
+				return u.Invoke(ctx, nil, "/B/Get", nil, nil)
+			},
+		},
+		{
+			name: "bootstrap",
+			call: func(ctx context.Context) error {
+				return b.Invoke(ctx, nil, "/auth/Issue", nil, nil)
+			},
+		},
+		{
+			name: "outgoing_context",
+			call: func(ctx context.Context) error {
+				out, cancel := NewOutgoingCallContext(ctx, metadata.MD{}, time.Second)
+				defer cancel()
+				return out.Err()
+			},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.call(context.Background()); err != nil {

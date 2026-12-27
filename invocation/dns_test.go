@@ -1,6 +1,7 @@
 package invocation
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -144,5 +145,26 @@ func TestValidateDNS_RejectsNilDNS(t *testing.T) {
 	err := validateDNS(nil)
 	if err != ErrServiceNameEmpty {
 		t.Fatalf("expected %v, got %v", ErrServiceNameEmpty, err)
+	}
+}
+
+func TestBuildSharedDNS(t *testing.T) {
+	shared := &DNS{Service: "orders"}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for _, ns := range []string{"red", "blue"} {
+		manager := NewDNSManager(&DNSConfig{DefaultNamespace: ns})
+		wg.Go(func() {
+			<-start
+			target, err := manager.Build(shared)
+			if err != nil || target.Host != "orders."+ns+".svc.cluster.local" {
+				t.Errorf("%s resolved to %v: %v", ns, target, err)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if *shared != (DNS{Service: "orders"}) {
+		t.Error("Build modified shared DNS")
 	}
 }

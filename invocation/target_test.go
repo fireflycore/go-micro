@@ -15,7 +15,10 @@ func TestTarget_GRPCTarget_UsesResolverScheme(t *testing.T) {
 }
 
 func TestTarget_Validate_RejectsEmptyHost(t *testing.T) {
-	target := Target{ResolverScheme: "dns", Port: 9090}
+	target := Target{
+		ResolverScheme: "dns",
+		Port:           9090,
+	}
 
 	if err := target.Validate(); err != ErrTargetHostEmpty {
 		t.Fatalf("expected %v, got %v", ErrTargetHostEmpty, err)
@@ -23,7 +26,10 @@ func TestTarget_Validate_RejectsEmptyHost(t *testing.T) {
 }
 
 func TestTarget_Validate_RejectsZeroPort(t *testing.T) {
-	target := Target{ResolverScheme: "dns", Host: "auth.default.svc.cluster.local"}
+	target := Target{
+		ResolverScheme: "dns",
+		Host:           "auth.default.svc.cluster.local",
+	}
 
 	if err := target.Validate(); err != ErrTargetPortInvalid {
 		t.Fatalf("expected %v, got %v", ErrTargetPortInvalid, err)

@@ -14,7 +14,9 @@ import (
 // - 统一复用同一个 UnaryInvoker；
 // - 按业务服务名派生 caller 或直接发起 full method 调用。
 type RemoteServiceManaged struct {
-	invoker  *UnaryInvoker
+	// 负责执行远程一元调用。
+	invoker *UnaryInvoker
+	// 按服务标识索引已绑定的远程服务。
 	services map[string]*DNS
 }
 

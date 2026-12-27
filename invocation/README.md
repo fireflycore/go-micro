@@ -18,6 +18,14 @@
 - Consul / K8s 后端适配
 - endpoint 轮询
 
+## 候选分支的投递约束
+
+- `DNSManager.Build` 在副本上补齐默认值。并发复用同一 DNS 时不会把一个管理器的命名空间写回另一个调用。显式调用 `Normalize` 仍会修改传入值。
+- `UnaryInvoker` 用同一个调用期限覆盖凭证准备、连接获取和 RPC。默认 5 秒，父上下文更早到期时沿用更早期限。代理可以有更短的预算。
+- 每次重建出站白名单。用户 authority 来自框架私有上下文，服务 authority 取自当前 provider。低层 `NewOutgoingCallContext` 还会清除旧选版、Envoy 控制头和手写 grpc-timeout。
+- `ConnectionManager` 即使收到自定义 DialOptions 也会追加 `grpc.WithDisableRetry()`。自定义拨号器须使用传入的 options。自行建立的连接和应用层重试由调用方负责。gRPC 仍可能透明重试确定未交付的请求。写后断连返回结果未知，业务仍需处理幂等。
+- 服务启动时可调用 `gm.ValidateBusinessMethods(srv.GetServiceInfo(), expected)` 比对全部已注册方法。只跳过标准健康检查的三个精确路径。实际调用继续按本地应用和 gRPC 捕获的 FullMethod 验签。
+
 ## 文档索引
 
 - `docs/ARCHITECTURE.md`：看清组件职责、边界和完整调用时序

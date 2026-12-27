@@ -14,7 +14,9 @@ func TestRemoteServiceCaller_Invoke_InheritsPrivateAuthority(t *testing.T) {
 	invoked := false
 	caller := NewRemoteServiceCaller(
 		&UnaryInvoker{
-			Dialer:                   testDialer{conn: &grpc.ClientConn{}},
+			Dialer: testDialer{
+				conn: &grpc.ClientConn{},
+			},
 			ServiceAuthorityProvider: fixedServiceAuthorityProvider("service-token"),
 			InvokeFunc: func(ctx context.Context, conn *grpc.ClientConn, method string, req any, resp any, options ...grpc.CallOption) error {
 				invoked = true
@@ -56,7 +58,9 @@ func TestRemoteServiceCaller_Invoke_InheritsPrivateAuthority(t *testing.T) {
 func TestRemoteServiceCaller_Invoke_OverridesServiceAuthority(t *testing.T) {
 	caller := NewRemoteServiceCaller(
 		&UnaryInvoker{
-			Dialer:                   testDialer{conn: &grpc.ClientConn{}},
+			Dialer: testDialer{
+				conn: &grpc.ClientConn{},
+			},
 			ServiceAuthorityProvider: fixedServiceAuthorityProvider("config-service-token"),
 			InvokeFunc: func(ctx context.Context, conn *grpc.ClientConn, method string, req any, resp any, options ...grpc.CallOption) error {
 				md, ok := metadata.FromOutgoingContext(ctx)
