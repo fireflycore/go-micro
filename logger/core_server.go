@@ -6,7 +6,9 @@ import (
 	"go.uber.org/zap"
 )
 
+// ServerLogger 为服务运行日志附加上下文信息。
 type ServerLogger struct {
+	// 用于记录服务运行日志的底层日志器。
 	*zap.Logger
 }
 

@@ -75,6 +75,7 @@ func UnmarshalPayload(content string, encrypted bool, secret []byte, target any,
 	return unmarshalPayloadValue(data, target, codec)
 }
 
+// marshalPayloadValue 使用指定编解码器序列化配置，默认使用 JSON。
 func marshalPayloadValue(value any, codec Codec) ([]byte, error) {
 	if codec != nil {
 		return codec.Marshal(value)
@@ -82,6 +83,7 @@ func marshalPayloadValue(value any, codec Codec) ([]byte, error) {
 	return json.Marshal(value)
 }
 
+// unmarshalPayloadValue 使用指定编解码器还原配置，默认使用 JSON。
 func unmarshalPayloadValue(data []byte, target any, codec Codec) error {
 	if codec != nil {
 		return codec.Unmarshal(data, target)

@@ -16,17 +16,16 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 )
 
-// Providers 聚合了 OpenTelemetry 的三个主要 Provider：
-// - TracerProvider: 用于链路追踪
-// - MeterProvider: 用于指标监控
-// - LoggerProvider: 用于日志记录
+// Providers 统一管理已启用的 OpenTelemetry 组件。
 type Providers struct {
+	// 负责采集和导出调用链数据。
 	TracerProvider *sdktrace.TracerProvider
-	MeterProvider  *sdkmetric.MeterProvider
+	// 负责采集服务指标。
+	MeterProvider *sdkmetric.MeterProvider
+	// 负责导出结构化日志。
 	LoggerProvider *sdklog.LoggerProvider
 
-	// MetricsHandler 是 Prometheus 的 HTTP Handler，
-	// 用于对外暴露 /metrics 接口供 Prometheus Server 拉取数据。
+	// MetricsHandler 供 Prometheus 通过 /metrics 拉取指标。
 	MetricsHandler http.Handler
 }
 
@@ -42,7 +41,7 @@ func NewProviders(config *Config, source *Resource) (*Providers, error) {
 	p := &Providers{}
 
 	// 1. 创建 Resource
-	res, err := newResource(resource.Default(), source)
+	res, err := mergeResource(resource.Default(), source)
 	if err != nil {
 		return nil, err
 	}
@@ -94,8 +93,8 @@ func NewProviders(config *Config, source *Resource) (*Providers, error) {
 	return p, nil
 }
 
-// newResource 构造所有 OTel 信号共用的服务身份资源。
-func newResource(base *resource.Resource, source *Resource) (*resource.Resource, error) {
+// mergeResource 将服务身份合入基础资源，供链路、指标和日志共用。
+func mergeResource(base *resource.Resource, source *Resource) (*resource.Resource, error) {
 	attrs := []attribute.KeyValue{
 		semconv.ServiceName(source.ServiceName),
 		semconv.ServiceVersion(source.ServiceVersion),
@@ -111,6 +110,7 @@ func newResource(base *resource.Resource, source *Resource) (*resource.Resource,
 	return resource.Merge(base, resource.NewSchemaless(attrs...))
 }
 
+// Shutdown 在同一超时期限内依次关闭日志、指标和链路组件，并汇总错误。
 func (p *Providers) Shutdown() error {
 	ctx, cancel := context.WithTimeout(context.Background(), DefaultInitTimeout)
 	defer cancel()

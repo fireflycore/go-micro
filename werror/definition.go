@@ -12,10 +12,14 @@ var reasonPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,62}$`)
 
 // Definition 定义一个可复用、可枚举的稳定业务错误。
 type Definition struct {
-	Code    codes.Code `json:"code"`
-	Domain  string     `json:"domain"`
-	Reason  string     `json:"reason"`
-	Message string     `json:"message"`
+	// 返回给调用方的 gRPC 状态码。
+	Code codes.Code `json:"code"`
+	// 定义该错误的业务域。
+	Domain string `json:"domain"`
+	// 业务域内唯一的错误原因标识。
+	Reason string `json:"reason"`
+	// 调用方未提供本地化文案时使用的默认消息。
+	Message string `json:"message"`
 }
 
 // Key 返回适合作为错误目录索引的 domain/reason 组合键。
@@ -60,8 +64,10 @@ func (definition Definition) Wrap(cause error, options ...Option) *Error {
 
 // Catalog 保存一个服务内不可重复的业务错误目录。
 type Catalog struct {
+	// 按注册顺序保存的错误定义。
 	definitions []Definition
-	index       map[string]Definition
+	// 按业务域和原因标识查询定义的索引。
+	index map[string]Definition
 }
 
 // NewCatalog 创建错误目录，并校验定义完整性以及 domain/reason 唯一性。
@@ -112,6 +118,7 @@ func (catalog *Catalog) Find(domain, reason string) (Definition, bool) {
 	return definition, ok
 }
 
+// catalogIndexKey 用空字符分隔业务域和原因标识，避免与展示用的斜杠混淆。
 func catalogIndexKey(domain, reason string) string {
 	return domain + "\x00" + reason
 }

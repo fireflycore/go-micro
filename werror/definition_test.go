@@ -58,31 +58,44 @@ func TestDefinitionValidate(t *testing.T) {
 		{
 			name: "missing domain",
 			definition: Definition{
-				Code: codes.Internal, Reason: "INTERNAL_ERROR", Message: "内部错误",
+				Code:    codes.Internal,
+				Reason:  "INTERNAL_ERROR",
+				Message: "内部错误",
 			},
 		},
 		{
 			name: "domain contains whitespace",
 			definition: Definition{
-				Code: codes.Internal, Domain: "lhdht auth", Reason: "INTERNAL_ERROR", Message: "内部错误",
+				Code:    codes.Internal,
+				Domain:  "lhdht auth",
+				Reason:  "INTERNAL_ERROR",
+				Message: "内部错误",
 			},
 		},
 		{
 			name: "invalid reason",
 			definition: Definition{
-				Code: codes.Internal, Domain: "lhdht.auth", Reason: "token-invalid", Message: "内部错误",
+				Code:    codes.Internal,
+				Domain:  "lhdht.auth",
+				Reason:  "token-invalid",
+				Message: "内部错误",
 			},
 		},
 		{
 			name: "ok code",
 			definition: Definition{
-				Code: codes.OK, Domain: "lhdht.auth", Reason: "TOKEN_INVALID", Message: "内部错误",
+				Code:    codes.OK,
+				Domain:  "lhdht.auth",
+				Reason:  "TOKEN_INVALID",
+				Message: "内部错误",
 			},
 		},
 		{
 			name: "missing fallback message",
 			definition: Definition{
-				Code: codes.Internal, Domain: "lhdht.auth", Reason: "TOKEN_INVALID",
+				Code:   codes.Internal,
+				Domain: "lhdht.auth",
+				Reason: "TOKEN_INVALID",
 			},
 		},
 	}
@@ -98,10 +111,16 @@ func TestDefinitionValidate(t *testing.T) {
 
 func TestCatalog(t *testing.T) {
 	tokenInvalid := Definition{
-		Code: codes.Unauthenticated, Domain: "lhdht.auth", Reason: "TOKEN_INVALID", Message: "令牌已失效",
+		Code:    codes.Unauthenticated,
+		Domain:  "lhdht.auth",
+		Reason:  "TOKEN_INVALID",
+		Message: "令牌已失效",
 	}
 	appNotFound := Definition{
-		Code: codes.NotFound, Domain: "lhdht.auth", Reason: "APP_NOT_FOUND", Message: "应用不存在",
+		Code:    codes.NotFound,
+		Domain:  "lhdht.auth",
+		Reason:  "APP_NOT_FOUND",
+		Message: "应用不存在",
 	}
 
 	catalog, err := NewCatalog(tokenInvalid, appNotFound)
@@ -123,7 +142,10 @@ func TestCatalog(t *testing.T) {
 
 func TestNewCatalog_RejectsDuplicateDefinition(t *testing.T) {
 	definition := Definition{
-		Code: codes.NotFound, Domain: "lhdht.auth", Reason: "APP_NOT_FOUND", Message: "应用不存在",
+		Code:    codes.NotFound,
+		Domain:  "lhdht.auth",
+		Reason:  "APP_NOT_FOUND",
+		Message: "应用不存在",
 	}
 	if _, err := NewCatalog(definition, definition); err == nil {
 		t.Fatal("expected duplicate definition error")

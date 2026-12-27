@@ -14,12 +14,18 @@ import (
 // Error 使用 gRPC code 携带跨协议错误语义，同时保留原始原因、稳定原因标识和扩展字段。
 // 它实现 GRPCStatus，gRPC 可直接识别，go-micro 中间件也可在服务出口统一处理。
 type Error struct {
-	code    codes.Code
+	// 跨协议传递的 gRPC 状态码。
+	code codes.Code
+	// 错误的可读描述。
 	message string
-	domain  string
-	reason  string
+	// 错误所属的业务域。
+	domain string
+	// 供调用方识别的稳定错误原因。
+	reason string
+	// 随错误详情传递的附加字段。
 	details map[string]string
-	cause   error
+	// 供本地错误链追溯的原始错误。
+	cause error
 }
 
 // Option 用于定制 Error。
@@ -277,6 +283,7 @@ func StatusErrorOf(err error) error {
 	return status.Error(codes.Unknown, err.Error())
 }
 
+// normalizeCode 使用未知错误码替换误传的成功状态。
 func normalizeCode(code codes.Code) codes.Code {
 	if code == codes.OK {
 		return codes.Unknown
@@ -284,6 +291,7 @@ func normalizeCode(code codes.Code) codes.Code {
 	return code
 }
 
+// cloneErrorInfo 复制错误标识及其元数据，避免共享可变映射。
 func cloneErrorInfo(info *errdetails.ErrorInfo) *errdetails.ErrorInfo {
 	if info == nil {
 		return nil

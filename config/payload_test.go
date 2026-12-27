@@ -104,7 +104,10 @@ func TestMarshalUnmarshalPayload(t *testing.T) {
 	compressor := testCompressor{}
 	encryptor := testEncryptor{}
 	secret := []byte("marshal-secret")
-	source := payload{Name: "config", Port: 8080}
+	source := payload{
+		Name: "config",
+		Port: 8080,
+	}
 
 	encoded, err := MarshalPayload(source, true, secret, compressor, encryptor, nil)
 	if err != nil {
@@ -130,7 +133,10 @@ func TestLoadStoreConfigWithUnifiedPayloadPipeline(t *testing.T) {
 	compressor := testCompressor{}
 	encryptor := testEncryptor{}
 	secret := []byte("store-secret")
-	source := payload{Name: "redis", Port: 6379}
+	source := payload{
+		Name: "redis",
+		Port: 6379,
+	}
 
 	encoded, err := MarshalPayload(source, true, secret, compressor, encryptor, nil)
 	if err != nil {

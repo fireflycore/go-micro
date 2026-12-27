@@ -8,6 +8,7 @@ import (
 
 // AccessLogger 是访问日志的轻量封装。
 type AccessLogger struct {
+	// 用于记录请求访问日志的底层日志器。
 	*zap.Logger
 }
 

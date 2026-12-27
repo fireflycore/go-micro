@@ -3,9 +3,8 @@ package config
 import "context"
 
 // StoreParams 描述从 Store 读取一条配置并解析所需参数。
-// 当 Key 某些字段为空时，会用 AppId / Env / Group / Name 回填。
 type StoreParams struct {
-	// Key 是优先使用的业务键。
+	// Key 是传给配置存储的业务键。
 	Key Key
 	// AppSecret 当读取到密文配置项时用于解码。
 	AppSecret []byte
@@ -18,9 +17,10 @@ type StoreParams struct {
 }
 
 // LoadStoreConfig 从 Store 读取当前配置并解析为目标类型 T。
-// 配置内容统一走 payload 处理流程：Base64 解码 -> 按需解密 -> 解压 -> 反序列化。
+// 读取或解析失败时返回零值，避免调用方使用部分解码的配置。
 func LoadStoreConfig[T any](ctx context.Context, store Store, params StoreParams) (T, error) {
-	var target, zero T
+	var target T
+	var zero T
 
 	if store == nil {
 		return zero, ErrStoreIsNil

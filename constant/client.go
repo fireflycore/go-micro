@@ -1,6 +1,7 @@
 package constant
 
 const (
+	// ClientTypeUnspecified 表示未声明客户端类型。
 	ClientTypeUnspecified = iota
 	// ClientTypeWebBrowser 网页端浏览器
 	ClientTypeWebBrowser

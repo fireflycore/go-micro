@@ -6,8 +6,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// Config 描述应用身份和部署环境。
 type Config struct {
-	// 应用id
+	// 应用标识。
 	Id string `json:"id"`
 	// 应用环境
 	Env string `json:"env"`
@@ -17,10 +18,11 @@ type Config struct {
 	Secret string `json:"secret"`
 	// 应用版本
 	Version string `json:"version"`
-	// 实例id
+	// 本次启动生成的实例标识。
 	InstanceId string `json:"instance_id"`
 }
 
+// Bootstrap 校验应用配置并为本次启动分配实例标识。
 func (c *Config) Bootstrap() error {
 	if c.Id == "" {
 		return errors.New("app.id is empty")

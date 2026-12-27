@@ -7,8 +7,8 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 )
 
-func TestNewResourceIncludesEnvironment(t *testing.T) {
-	res, err := newResource(resource.Default(), &Resource{
+func TestMergeResourceIncludesEnvironment(t *testing.T) {
+	res, err := mergeResource(resource.Default(), &Resource{
 		ServiceId:         "app-id",
 		Environment:       "prod",
 		ServiceName:       "app",
@@ -17,14 +17,17 @@ func TestNewResourceIncludesEnvironment(t *testing.T) {
 		ServiceInstanceId: "instance-id",
 	})
 	if err != nil {
-		t.Fatalf("new resource failed: %v", err)
+		t.Fatalf("merge resource failed: %v", err)
 	}
 	if got, want := res.SchemaURL(), resource.Default().SchemaURL(); got != want {
 		t.Fatalf("resource schema = %q, want %q", got, want)
 	}
 	for key, want := range map[string]string{
-		"service.name": "app", "service.version": "v0.1.0",
-		"service.id": "app-id", "service.namespace": "lhdht", "service.instance.id": "instance-id",
+		"service.name":        "app",
+		"service.version":     "v0.1.0",
+		"service.id":          "app-id",
+		"service.namespace":   "lhdht",
+		"service.instance.id": "instance-id",
 	} {
 		if got, ok := res.Set().Value(attribute.Key(key)); !ok || got.AsString() != want {
 			t.Fatalf("resource %s = %q, want %q", key, got.AsString(), want)
@@ -35,20 +38,23 @@ func TestNewResourceIncludesEnvironment(t *testing.T) {
 	}
 }
 
-func TestNewResourceInheritsSDKSchema(t *testing.T) {
+func TestMergeResourceInheritsSDKSchema(t *testing.T) {
 	// 模拟下游 SDK 使用另一版 Schema，且默认资源已带有服务名。
 	base := resource.NewWithAttributes("https://example.org/schemas/test",
 		attribute.String("service.name", "default"),
 		attribute.String("host.name", "host-a"),
 	)
-	res, err := newResource(base, &Resource{ServiceName: "app"})
+	res, err := mergeResource(base, &Resource{ServiceName: "app"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := res.SchemaURL(); got != base.SchemaURL() {
 		t.Fatalf("schema = %q, want %q", got, base.SchemaURL())
 	}
-	for key, want := range map[string]string{"service.name": "app", "host.name": "host-a"} {
+	for key, want := range map[string]string{
+		"service.name": "app",
+		"host.name":    "host-a",
+	} {
 		if got, ok := res.Set().Value(attribute.Key(key)); !ok || got.AsString() != want {
 			t.Fatalf("%s = %q, want %q", key, got.AsString(), want)
 		}

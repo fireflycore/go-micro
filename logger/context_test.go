@@ -22,10 +22,26 @@ func TestContextLogsTrustedIdentityWithoutSecrets(t *testing.T) {
 	now := time.Unix(1792627200, 0)
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	claims := map[string]any{
-		"iss": "firefly-authz", "sub": "A", "subject_type": "service", "subject_app_id": "A", "invoke_service_app_id": "A",
-		"method": "POST", "path": "/v1/items", "service_app_id": "B", "service_method": "GRPC", "service_path": "/items.Service/Get",
-		"decision": "allow", "decision_id": "decision", "iat": now.Unix(), "exp": now.Unix() + 60,
-		"user_context": map[string]any{"session": "secret-session", "user_id": "user", "app_id": "login-app", "tenant_id": "user-tenant"},
+		"iss":                   "firefly-authz",
+		"sub":                   "A",
+		"subject_type":          "service",
+		"subject_app_id":        "A",
+		"invoke_service_app_id": "A",
+		"method":                "POST",
+		"path":                  "/v1/items",
+		"service_app_id":        "B",
+		"service_method":        "GRPC",
+		"service_path":          "/items.Service/Get",
+		"decision":              "allow",
+		"decision_id":           "decision",
+		"iat":                   now.Unix(),
+		"exp":                   now.Unix() + 60,
+		"user_context": map[string]any{
+			"session":   "secret-session",
+			"user_id":   "user",
+			"app_id":    "login-app",
+			"tenant_id": "user-tenant",
+		},
 	}
 	payload, err := json.Marshal(claims)
 	if err != nil {
@@ -35,14 +51,24 @@ func TestContextLogsTrustedIdentityWithoutSecrets(t *testing.T) {
 	input := enc([]byte(`{"alg":"EdDSA","kid":"default","typ":"JWT"}`)) + "." + enc(payload)
 	proof := input + "." + enc(ed25519.Sign(key, []byte(input)))
 	o := service.AuthzSignVerificationOptions{
-		PublicKeys: map[string]ed25519.PublicKey{"default": key.Public().(ed25519.PublicKey)}, Issuer: "firefly-authz",
-		ExpectedServiceAppId: "B", ExpectedServiceMethod: "GRPC", ExpectedServicePath: "/items.Service/Get",
-		Now: func() time.Time { return now },
+		PublicKeys: map[string]ed25519.PublicKey{
+			"default": key.Public().(ed25519.PublicKey),
+		},
+		Issuer:                "firefly-authz",
+		ExpectedServiceAppId:  "B",
+		ExpectedServiceMethod: "GRPC",
+		ExpectedServicePath:   "/items.Service/Get",
+		Now:                   func() time.Time { return now },
 	}
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(
 		constant.AuthzSign, proof,
 		constant.UserAuthority, "secret-token", constant.UserId, "forged-user", constant.Session, "secret-session",
-	), service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "GRPC", ServicePath: "/items.Service/Get", AuthzVerification: &o})
+	), service.BuildContextOptions{
+		ServiceAppId:      "B",
+		ServiceMethod:     "GRPC",
+		ServicePath:       "/items.Service/Get",
+		AuthzVerification: &o,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +87,12 @@ func TestContextLogsTrustedIdentityWithoutSecrets(t *testing.T) {
 		t.Fatal(fields)
 	}
 	identity := service.TrustedLogIdentity(ctx)
-	if identity != (service.LogIdentity{UserId: "user", AppId: "login-app", TenantId: "user-tenant", ServiceAppId: "B"}) {
+	if identity != (service.LogIdentity{
+		UserId:       "user",
+		AppId:        "login-app",
+		TenantId:     "user-tenant",
+		ServiceAppId: "B",
+	}) {
 		t.Fatal(identity)
 	}
 	identityJSON, err := json.Marshal(identity)

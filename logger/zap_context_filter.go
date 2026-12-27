@@ -8,6 +8,7 @@ import (
 
 // ContextOmittingCore 包装普通 zap core，专门过滤掉原始 context 字段。
 type ContextOmittingCore struct {
+	// 接收过滤后字段的底层日志核心。
 	core zapcore.Core
 }
 
