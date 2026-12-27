@@ -34,10 +34,17 @@
 升级时需要同步迁移 authz 签发端、全部验签端及消费方，不能与旧签名协议混用。
 基础库发布不代表消费方接线或线上协议切换已经验收。
 
+## 从 v1.7.7 升级
+
+- Go 源码中的 `sys.HostInfo.HostID` 已改为 `HostId`。请同步修改字段访问和结构体字面量。JSON 字段仍为 `host_id`。
+- 使用 `invocation.ConnectionManager` 时，gRPC 服务配置中的重试策略不再生效。未交付请求的透明重试仍由 gRPC 处理。调用方应核对依赖自动重试的业务逻辑。
+- 用 [HealthCheckMethods 和 ValidateBusinessMethods](middleware/grpc/methods.go) 组装健康检查豁免列表并核对已注册的业务方法。业务方法即使免验签，也需要包含在构建能力中。
+- 签名协议沿用 v1.7.7 的规则，登记上报的 `kernel.version` 更新为 `v1.8.0`。
+
 ## 安装
 
 ```bash
-go get github.com/fireflycore/go-micro
+go get github.com/fireflycore/go-micro@v1.8.0
 ```
 
 ## 快速开始
