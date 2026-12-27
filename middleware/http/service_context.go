@@ -40,8 +40,11 @@ func NewServiceContextMiddleware(options ServiceContextOptions) func(http.Handle
 			}
 
 			build := service.BuildContextOptions{
-				ServiceAppId: options.ServiceAppId, ServiceInstanceId: options.ServiceInstanceId,
-				ServiceMethod: r.Method, ServicePath: r.URL.Path, ClientIp: ip,
+				ServiceAppId:      options.ServiceAppId,
+				ServiceInstanceId: options.ServiceInstanceId,
+				ServiceMethod:     r.Method,
+				ServicePath:       r.URL.Path,
+				ClientIp:          ip,
 			}
 
 			if !options.SkipEntries[r.Method][r.URL.Path] {

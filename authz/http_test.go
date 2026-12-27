@@ -22,7 +22,10 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 // TestHTTPTransportFreshWhitelist 验证精确白名单、大小写变体清理和原请求隔离。
 func TestHTTPTransportFreshWhitelist(t *testing.T) {
-	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.UserAuthority, "user-token"), service.BuildContextOptions{ServiceMethod: "GRPC", ServicePath: "/b"})
+	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.UserAuthority, "user-token"), service.BuildContextOptions{
+		ServiceMethod: "GRPC",
+		ServicePath:   "/b",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,23 +41,26 @@ func TestHTTPTransportFreshWhitelist(t *testing.T) {
 	r.Header["x-firefly-unknown"] = []string{"lowercase-unknown"}
 	r.Header["accept-language"] = []string{"lowercase-language"}
 	p := fixedServiceAuthorityProvider("service-token")
-	transport := AuthorityTransport{Provider: p, Base: roundTripFunc(func(out *http.Request) (*http.Response, error) {
-		for k, values := range out.Header {
-			for _, value := range values {
-				if strings.HasPrefix(value, "old-") || strings.HasPrefix(value, "lowercase-") {
-					t.Fatalf("leaked noncanonical header: %s", k)
+	transport := AuthorityTransport{
+		Provider: p,
+		Base: roundTripFunc(func(out *http.Request) (*http.Response, error) {
+			for k, values := range out.Header {
+				for _, value := range values {
+					if strings.HasPrefix(value, "old-") || strings.HasPrefix(value, "lowercase-") {
+						t.Fatalf("leaked noncanonical header: %s", k)
+					}
 				}
 			}
-		}
-		if out.Header.Get("x-firefly-unknown") != "" || out.Header.Get(constant.AuthzSign) != "" || out.Header.Get(constant.AcceptLanguage) != "" {
-			t.Fatal("leaked context")
-		}
-		if out.Header.Get(constant.UserAuthority) != "user-token" || out.Header.Get(constant.ServiceAuthority) != "service-token" ||
-			out.Header.Get(constant.InvokePath) != "/b" || out.Header.Get("content-md5") != "keep" {
-			t.Fatal("incorrect whitelist")
-		}
-		return &http.Response{StatusCode: 200}, nil
-	})}
+			if out.Header.Get("x-firefly-unknown") != "" || out.Header.Get(constant.AuthzSign) != "" || out.Header.Get(constant.AcceptLanguage) != "" {
+				t.Fatal("leaked context")
+			}
+			if out.Header.Get(constant.UserAuthority) != "user-token" || out.Header.Get(constant.ServiceAuthority) != "service-token" ||
+				out.Header.Get(constant.InvokePath) != "/b" || out.Header.Get("content-md5") != "keep" {
+				t.Fatal("incorrect whitelist")
+			}
+			return &http.Response{StatusCode: 200}, nil
+		}),
+	}
 	if _, err = transport.RoundTrip(r); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +72,11 @@ func TestHTTPTransportFreshWhitelist(t *testing.T) {
 // TestHTTPTransportKeepsUTF8Context 不把 gRPC 的 ASCII 限制扩散到 HTTP，也不改变输入原文。
 func TestHTTPTransportKeepsUTF8Context(t *testing.T) {
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.ClientName, "中文客户端"),
-		service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "POST", ServicePath: "/入口"})
+		service.BuildContextOptions{
+			ServiceAppId:  "B",
+			ServiceMethod: "POST",
+			ServicePath:   "/入口",
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,61 +123,167 @@ func TestHTTPTransportRedirectBoundary(t *testing.T) {
 		// blocked 表示最后一次重定向必须在取凭证和发送前失败。
 		blocked bool
 	}{
-		{name: "relative", start: "https://internal.invalid/start", locations: []string{"/next"}},
-		{name: "same_origin_chain", start: "https://internal.invalid/start", locations: []string{"/next", "/final"}},
-		{name: "host_case", start: "https://internal.invalid/start", locations: []string{"https://INTERNAL.invalid/next"}},
-		{name: "https_default_port", start: "https://internal.invalid/start", locations: []string{"https://internal.invalid:443/next"}},
-		{name: "http_default_port", start: "http://internal.invalid:80/start", locations: []string{"http://internal.invalid/next"}},
-		{name: "ipv6", start: "https://[::1]/start", locations: []string{"https://[::1]:443/next"}},
-		{name: "other_host", start: "https://internal.invalid/start", locations: []string{"https://external.invalid/collect"}, blocked: true},
-		{name: "subdomain", start: "https://internal.invalid/start", locations: []string{"https://child.internal.invalid/collect"}, blocked: true},
-		{name: "other_port", start: "https://internal.invalid/start", locations: []string{"https://internal.invalid:8443/collect"}, blocked: true},
-		{name: "downgrade", start: "https://internal.invalid/start", locations: []string{"http://internal.invalid/collect"}, blocked: true},
-		{name: "upgrade", start: "http://internal.invalid/start", locations: []string{"https://internal.invalid/collect"}, blocked: true},
-		{name: "chain_leaves_origin", start: "https://internal.invalid/start", locations: []string{"/next", "https://external.invalid/collect"}, blocked: true},
-		{name: "same_origin_301", start: "https://internal.invalid/start", locations: []string{"/next"}, status: http.StatusMovedPermanently},
-		{name: "cross_origin_301", start: "https://internal.invalid/start", locations: []string{"https://external.invalid/collect"}, status: http.StatusMovedPermanently, blocked: true},
-		{name: "same_origin_303", start: "https://internal.invalid/start", locations: []string{"/next"}, status: http.StatusSeeOther},
-		{name: "cross_origin_303", start: "https://internal.invalid/start", locations: []string{"https://external.invalid/collect"}, status: http.StatusSeeOther, blocked: true},
-		{name: "same_origin_307", start: "https://internal.invalid/start", locations: []string{"/next"}, status: http.StatusTemporaryRedirect},
-		{name: "cross_origin_307", start: "https://internal.invalid/start", locations: []string{"https://external.invalid/collect"}, status: http.StatusTemporaryRedirect, blocked: true},
-		{name: "same_origin_308", start: "https://internal.invalid/start", locations: []string{"/next"}, status: http.StatusPermanentRedirect},
-		{name: "cross_origin_308", start: "https://internal.invalid/start", locations: []string{"https://external.invalid/collect"}, status: http.StatusPermanentRedirect, blocked: true},
+		{
+			name:      "relative",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next"},
+		},
+		{
+			name:      "same_origin_chain",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next", "/final"},
+		},
+		{
+			name:      "host_case",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://INTERNAL.invalid/next"},
+		},
+		{
+			name:      "https_default_port",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://internal.invalid:443/next"},
+		},
+		{
+			name:      "http_default_port",
+			start:     "http://internal.invalid:80/start",
+			locations: []string{"http://internal.invalid/next"},
+		},
+		{
+			name:      "ipv6",
+			start:     "https://[::1]/start",
+			locations: []string{"https://[::1]:443/next"},
+		},
+		{
+			name:      "other_host",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://external.invalid/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "subdomain",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://child.internal.invalid/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "other_port",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://internal.invalid:8443/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "downgrade",
+			start:     "https://internal.invalid/start",
+			locations: []string{"http://internal.invalid/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "upgrade",
+			start:     "http://internal.invalid/start",
+			locations: []string{"https://internal.invalid/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "chain_leaves_origin",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next", "https://external.invalid/collect"},
+			blocked:   true,
+		},
+		{
+			name:      "same_origin_301",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next"},
+			status:    http.StatusMovedPermanently,
+		},
+		{
+			name:      "cross_origin_301",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://external.invalid/collect"},
+			status:    http.StatusMovedPermanently,
+			blocked:   true,
+		},
+		{
+			name:      "same_origin_303",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next"},
+			status:    http.StatusSeeOther,
+		},
+		{
+			name:      "cross_origin_303",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://external.invalid/collect"},
+			status:    http.StatusSeeOther,
+			blocked:   true,
+		},
+		{
+			name:      "same_origin_307",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next"},
+			status:    http.StatusTemporaryRedirect,
+		},
+		{
+			name:      "cross_origin_307",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://external.invalid/collect"},
+			status:    http.StatusTemporaryRedirect,
+			blocked:   true,
+		},
+		{
+			name:      "same_origin_308",
+			start:     "https://internal.invalid/start",
+			locations: []string{"/next"},
+			status:    http.StatusPermanentRedirect,
+		},
+		{
+			name:      "cross_origin_308",
+			start:     "https://internal.invalid/start",
+			locations: []string{"https://external.invalid/collect"},
+			status:    http.StatusPermanentRedirect,
+			blocked:   true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.UserAuthority, "user-token"),
-				service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "GRPC", ServicePath: "/b"})
+				service.BuildContextOptions{
+					ServiceAppId:  "B",
+					ServiceMethod: "GRPC",
+					ServicePath:   "/b",
+				})
 			if err != nil {
 				t.Fatal(err)
 			}
 			provider := &countingHTTPAuthorityProvider{}
 			sent := 0
-			client := &http.Client{Transport: &AuthorityTransport{
-				Provider: provider,
-				Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-					sent++
-					// 仅允许初始请求或已通过同源核对的下一跳到达实际传输器。
-					if tc.blocked && sent > len(tc.locations) {
-						t.Fatal("redirect escaped the trusted origin")
-					}
-					if r.Header.Get(constant.UserAuthority) != "user-token" || r.Header.Get(constant.ServiceAuthority) != "service-token" {
-						t.Fatal("allowed request lost its authority")
-					}
-					response := &http.Response{
-						StatusCode: http.StatusOK, Header: make(http.Header),
-						Body: io.NopCloser(strings.NewReader("")), Request: r,
-					}
-					if sent <= len(tc.locations) {
-						response.StatusCode = tc.status
-						if response.StatusCode == 0 {
-							response.StatusCode = http.StatusFound
+			client := &http.Client{
+				Transport: &AuthorityTransport{
+					Provider: provider,
+					Base: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+						sent++
+						// 仅允许初始请求或已通过同源核对的下一跳到达实际传输器。
+						if tc.blocked && sent > len(tc.locations) {
+							t.Fatal("redirect escaped the trusted origin")
 						}
-						response.Header.Set("Location", tc.locations[sent-1])
-					}
-					return response, nil
-				}),
-			}}
+						if r.Header.Get(constant.UserAuthority) != "user-token" || r.Header.Get(constant.ServiceAuthority) != "service-token" {
+							t.Fatal("allowed request lost its authority")
+						}
+						response := &http.Response{
+							StatusCode: http.StatusOK,
+							Header:     make(http.Header),
+							Body:       io.NopCloser(strings.NewReader("")),
+							Request:    r,
+						}
+						if sent <= len(tc.locations) {
+							response.StatusCode = tc.status
+							if response.StatusCode == 0 {
+								response.StatusCode = http.StatusFound
+							}
+							response.Header.Set("Location", tc.locations[sent-1])
+						}
+						return response, nil
+					}),
+				},
+			}
 			request, err := http.NewRequestWithContext(ctx, http.MethodGet, tc.start, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -246,12 +362,20 @@ func TestHTTPTransportLoopbackRedirect(t *testing.T) {
 	defer source.Close()
 
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.UserAuthority, "user-token"),
-		service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "GRPC", ServicePath: "/b"})
+		service.BuildContextOptions{
+			ServiceAppId:  "B",
+			ServiceMethod: "GRPC",
+			ServicePath:   "/b",
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider := &countingHTTPAuthorityProvider{}
-	client := &http.Client{Transport: &AuthorityTransport{Provider: provider}}
+	client := &http.Client{
+		Transport: &AuthorityTransport{
+			Provider: provider,
+		},
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, source.URL+"/start", nil)
 	if err != nil {
 		t.Fatal(err)

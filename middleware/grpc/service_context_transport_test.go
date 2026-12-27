@@ -23,8 +23,10 @@ import (
 
 // contextHealthServer 借用已有健康协议作为测试载体，不把本用例配置为跳过验签的健康入口。
 type contextHealthServer struct {
-	healthpb.UnimplementedHealthServer                                     // 复用未测试方法的默认实现，不新增测试专用 protobuf。
-	check                              func(context.Context, string) error // 在真实服务端处理上下文中核对可信身份与实际入口。
+	// 复用未测试方法的默认实现，不新增测试专用 protobuf。
+	healthpb.UnimplementedHealthServer
+	// 在真实服务端处理上下文中核对可信身份与实际入口。
+	check func(context.Context, string) error
 }
 
 func (s *contextHealthServer) Check(ctx context.Context, _ *healthpb.HealthCheckRequest) (*healthpb.HealthCheckResponse, error) {
@@ -45,7 +47,9 @@ func (s *contextHealthServer) Watch(_ *healthpb.HealthCheckRequest, stream healt
 func TestGRPCTransportBindingAndPrivateMetadata(t *testing.T) {
 	verification := contextTestOptions()
 	options := ServiceContextInterceptorOptions{
-		ServiceAppId: "B", ServiceInstanceId: "b-local", AuthzVerification: &verification,
+		ServiceAppId:      "B",
+		ServiceInstanceId: "b-local",
+		AuthzVerification: &verification,
 	}
 	server := grpc.NewServer(
 		grpc.UnaryInterceptor(NewServiceContextUnaryInterceptor(options)),
@@ -61,7 +65,13 @@ func TestGRPCTransportBindingAndPrivateMetadata(t *testing.T) {
 			return status.Error(codes.Internal, "incorrect verified service context")
 		}
 		md, _ := metadata.FromIncomingContext(ctx)
-		for _, key := range []string{constant.UserAuthority, constant.ServiceAuthority, constant.AuthzSign, "x-firefly-service-app-id", "x-firefly-unknown"} {
+		for _, key := range []string{
+			constant.UserAuthority,
+			constant.ServiceAuthority,
+			constant.AuthzSign,
+			"x-firefly-service-app-id",
+			"x-firefly-unknown",
+		} {
 			if len(md.Get(key)) != 0 {
 				return status.Error(codes.Internal, "private metadata reached business handler")
 			}

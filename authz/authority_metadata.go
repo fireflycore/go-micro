@@ -64,7 +64,10 @@ func NewOutgoingAuthorityContext(ctx context.Context, target service.OutgoingTar
 // NewServiceAuthorityUnaryClientInterceptor 为非 invocation 的 unary 调用提供相同的出站边界。
 func NewServiceAuthorityUnaryClientInterceptor(provider ServiceAuthorityProvider) grpc.UnaryClientInterceptor {
 	return func(ctx context.Context, method string, req, reply any, cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption) error {
-		out, err := NewOutgoingAuthorityContext(ctx, service.OutgoingTarget{TargetMethod: constant.RequestMethodGrpcString, TargetPath: method}, provider)
+		out, err := NewOutgoingAuthorityContext(ctx, service.OutgoingTarget{
+			TargetMethod: constant.RequestMethodGrpcString,
+			TargetPath:   method,
+		}, provider)
 		if err != nil {
 			return err
 		}
@@ -75,7 +78,10 @@ func NewServiceAuthorityUnaryClientInterceptor(provider ServiceAuthorityProvider
 // NewServiceAuthorityStreamClientInterceptor 在创建流时独立构建本跳凭证和传播字段。
 func NewServiceAuthorityStreamClientInterceptor(provider ServiceAuthorityProvider) grpc.StreamClientInterceptor {
 	return func(ctx context.Context, desc *grpc.StreamDesc, cc *grpc.ClientConn, method string, streamer grpc.Streamer, opts ...grpc.CallOption) (grpc.ClientStream, error) {
-		out, err := NewOutgoingAuthorityContext(ctx, service.OutgoingTarget{TargetMethod: constant.RequestMethodGrpcString, TargetPath: method}, provider)
+		out, err := NewOutgoingAuthorityContext(ctx, service.OutgoingTarget{
+			TargetMethod: constant.RequestMethodGrpcString,
+			TargetPath:   method,
+		}, provider)
 		if err != nil {
 			return nil, err
 		}

@@ -20,7 +20,12 @@ import (
 // entry 固定本地服务事实，便于区分明文输入和验签后身份。
 func entry(t *testing.T, md metadata.MD, verify bool) context.Context {
 	t.Helper()
-	o := service.BuildContextOptions{ServiceAppId: "B", ServiceInstanceId: "local", ServiceMethod: "GRPC", ServicePath: "/items.Service/Get"}
+	o := service.BuildContextOptions{
+		ServiceAppId:      "B",
+		ServiceInstanceId: "local",
+		ServiceMethod:     "GRPC",
+		ServicePath:       "/items.Service/Get",
+	}
 	if verify {
 		v := authzTestOptions()
 		o.AuthzVerification = &v
@@ -64,10 +69,24 @@ func TestRequireUserFromContextIdentityBranches(t *testing.T) {
 		// user 表示签名是否保留独立用户视图。
 		user bool
 	}{
-		{name: "anonymous", subject: "anonymous"},
-		{name: "user", subject: "user", user: true},
-		{name: "service", subject: "service"},
-		{name: "dual", subject: "service", user: true},
+		{
+			name:    "anonymous",
+			subject: "anonymous",
+		},
+		{
+			name:    "user",
+			subject: "user",
+			user:    true,
+		},
+		{
+			name:    "service",
+			subject: "service",
+		},
+		{
+			name:    "dual",
+			subject: "service",
+			user:    true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := entry(t, metadata.Pairs(constant.AuthzSign, authzTestSign(t, authzTestClaims(tc.subject, tc.user))), true)
@@ -78,7 +97,12 @@ func TestRequireUserFromContextIdentityBranches(t *testing.T) {
 				}
 				return
 			}
-			want := service.UserContext{Session: "secret-session", UserId: "user", AppId: "login-app", TenantId: "user-tenant"}
+			want := service.UserContext{
+				Session:  "secret-session",
+				UserId:   "user",
+				AppId:    "login-app",
+				TenantId: "user-tenant",
+			}
 			if err != nil || user == nil || *user != want {
 				t.Fatalf("verified user changed: user=%v err=%v", user, err)
 			}
@@ -94,7 +118,12 @@ func TestRequireUserFromContextReturnsCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := *user
-	*user = service.UserContext{UserId: "changed", AppId: "changed", TenantId: "changed", Session: "changed"}
+	*user = service.UserContext{
+		UserId:   "changed",
+		AppId:    "changed",
+		TenantId: "changed",
+		Session:  "changed",
+	}
 	next, err := service.RequireUserFromContext(ctx)
 	if err != nil || next == nil || *next != want || *service.MustFromContext(ctx).UserContext != want {
 		t.Fatal("user accessor mutated stored context")
@@ -122,7 +151,10 @@ func TestRequireUserFromContextPreservesMissingContextFailure(t *testing.T) {
 		ctx context.Context
 	}{
 		{name: "nil"},
-		{name: "missing-service-context", ctx: context.Background()},
+		{
+			name: "missing-service-context",
+			ctx:  context.Background(),
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			defer func() {
@@ -154,7 +186,11 @@ func TestVerifiedProjectionAndOutgoingIsolation(t *testing.T) {
 	if strings.Contains(fmt.Sprintf("%+v", c.UserContext), "secret-session") {
 		t.Fatal("session in default formatting")
 	}
-	sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: trace.TraceID{1}, SpanID: trace.SpanID{2}, TraceFlags: trace.FlagsSampled})
+	sc := trace.NewSpanContext(trace.SpanContextConfig{
+		TraceID:    trace.TraceID{1},
+		SpanID:     trace.SpanID{2},
+		TraceFlags: trace.FlagsSampled,
+	})
 	ctx = trace.ContextWithSpanContext(ctx, sc)
 	var wg sync.WaitGroup
 	// 同一入口并发访问不同目标，目标和 metadata 必须由各次调用独占。
@@ -163,7 +199,11 @@ func TestVerifiedProjectionAndOutgoingIsolation(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			path := fmt.Sprintf("/C/%d", i)
-			out, err := service.BuildOutgoingContext(ctx, service.OutgoingTarget{TargetAppId: "C", TargetMethod: "GRPC", TargetPath: path}, "B-token")
+			out, err := service.BuildOutgoingContext(ctx, service.OutgoingTarget{
+				TargetAppId:  "C",
+				TargetMethod: "GRPC",
+				TargetPath:   path,
+			}, "B-token")
 			if err != nil {
 				t.Error(err)
 				return
@@ -173,7 +213,13 @@ func TestVerifiedProjectionAndOutgoingIsolation(t *testing.T) {
 				outMD.Get(constant.ServiceAuthority)[0] != "B-token" || !strings.Contains(out.TraceParent, sc.SpanID().String()) {
 				t.Error("wrong outgoing")
 			}
-			for _, k := range []string{constant.AuthzSign, constant.XRealIp, constant.UserId, constant.AcceptLanguage, "x-firefly-unknown"} {
+			for _, k := range []string{
+				constant.AuthzSign,
+				constant.XRealIp,
+				constant.UserId,
+				constant.AcceptLanguage,
+				"x-firefly-unknown",
+			} {
 				if len(outMD.Get(k)) != 0 {
 					t.Error("propagated " + k)
 				}
@@ -203,14 +249,23 @@ func TestIncomingScalarLimits(t *testing.T) {
 
 // TestOutgoingRequiresExplicitContext 验证出站构建不将 nil 伪装成无请求身份的后台调用。
 func TestOutgoingRequiresExplicitContext(t *testing.T) {
-	target := service.OutgoingTarget{TargetMethod: "GRPC", TargetPath: "/B/Get"}
+	target := service.OutgoingTarget{
+		TargetMethod: "GRPC",
+		TargetPath:   "/B/Get",
+	}
 	for _, tc := range []struct {
 		name      string
 		ctx       context.Context
 		wantPanic bool
 	}{
-		{name: "background", ctx: context.Background()},
-		{name: "missing", wantPanic: true},
+		{
+			name: "background",
+			ctx:  context.Background(),
+		},
+		{
+			name:      "missing",
+			wantPanic: true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.wantPanic {

@@ -31,7 +31,10 @@ func (t *AuthorityTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 		}
 	}
 
-	target := service.OutgoingTarget{TargetMethod: r.Method, TargetPath: r.URL.Path}
+	target := service.OutgoingTarget{
+		TargetMethod: r.Method,
+		TargetPath:   r.URL.Path,
+	}
 
 	out, err := buildOutgoingAuthorityContext(r.Context(), target, t.Provider)
 	if err != nil {

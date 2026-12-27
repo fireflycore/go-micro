@@ -20,7 +20,14 @@ var clientEnvironmentHeaders = []string{
 }
 
 // 普通 authz 头只保留为观测输入，业务身份仍必须来自签名。
-var observedHeaders = []string{constant.UserId, constant.Session, constant.AppId, constant.TenantId, constant.SubjectType, constant.DecisionId}
+var observedHeaders = []string{
+	constant.UserId,
+	constant.Session,
+	constant.AppId,
+	constant.TenantId,
+	constant.SubjectType,
+	constant.DecisionId,
+}
 
 // IncomingContext 收集入口原始值；它不是已认证身份，也不进入业务公开视图。
 type IncomingContext struct {
@@ -67,7 +74,9 @@ type IncomingContext struct {
 }
 
 // 两种默认格式化都隐藏原始输入，避免凭证经调试日志泄漏。
-func (IncomingContext) String() string   { return "IncomingContext{redacted}" }
+func (IncomingContext) String() string { return "IncomingContext{redacted}" }
+
+// GoString 避免使用 %#v 格式化时泄露入站请求中的敏感信息。
 func (IncomingContext) GoString() string { return "IncomingContext{redacted}" }
 
 // validObservation 按 UTF-8 字节数限长，并拒绝可能污染日志或协议的控制字符。
@@ -108,13 +117,25 @@ func CollectIncomingContext(md metadata.MD, method, path, clientIp string) (*Inc
 
 	get := func(k string) string { return ParseMetaKey(md, k) }
 	in := &IncomingContext{
-		ServiceMethod: method, ServicePath: path, ClientIp: clientIp,
-		UserAuthority: get(constant.UserAuthority), AuthzSignJWS: get(constant.AuthzSign),
-		InvokeMethod: get(constant.InvokeMethod), InvokePath: get(constant.InvokePath),
-		AppLanguage: get(constant.AppLanguage), AppVersion: get(constant.AppVersion),
-		SystemType: parseContextInt(get(constant.SystemType)), SystemName: get(constant.SystemName), SystemVersion: get(constant.SystemVersion),
-		ClientType: parseContextInt(get(constant.ClientType)), ClientName: get(constant.ClientName), ClientVersion: get(constant.ClientVersion),
-		AcceptLanguage: get(constant.AcceptLanguage), TraceParent: get(constant.TraceParent), TraceState: get(constant.TraceState), Baggage: get(constant.Baggage),
+		ServiceMethod:        method,
+		ServicePath:          path,
+		ClientIp:             clientIp,
+		UserAuthority:        get(constant.UserAuthority),
+		AuthzSignJWS:         get(constant.AuthzSign),
+		InvokeMethod:         get(constant.InvokeMethod),
+		InvokePath:           get(constant.InvokePath),
+		AppLanguage:          get(constant.AppLanguage),
+		AppVersion:           get(constant.AppVersion),
+		SystemType:           parseContextInt(get(constant.SystemType)),
+		SystemName:           get(constant.SystemName),
+		SystemVersion:        get(constant.SystemVersion),
+		ClientType:           parseContextInt(get(constant.ClientType)),
+		ClientName:           get(constant.ClientName),
+		ClientVersion:        get(constant.ClientVersion),
+		AcceptLanguage:       get(constant.AcceptLanguage),
+		TraceParent:          get(constant.TraceParent),
+		TraceState:           get(constant.TraceState),
+		Baggage:              get(constant.Baggage),
 		AuthzObservedHeaders: map[string][]string{},
 	}
 	if in.AppLanguage == "" {

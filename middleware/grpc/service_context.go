@@ -21,7 +21,7 @@ type ServiceContextInterceptorOptions struct {
 	ServiceInstanceId string
 	// AuthzVerification 是业务入口必需的本地验签规则；实际方法由拦截器捕获。
 	AuthzVerification *service.AuthzSignVerificationOptions
-	// AuthzSkipMethods 只精确匹配独立入口，跳过后不建立可信用户或 Invoke 身份。
+	// AuthzSkipMethods 按完整方法名精确匹配，免验签时不建立可信用户或 Invoke 身份。
 	AuthzSkipMethods []string
 	// TrustedClientIP 必须先验证连接对端再解释代理 metadata；未配置时仅取对端 IP。
 	TrustedClientIP func(context.Context, metadata.MD) string
@@ -59,10 +59,14 @@ func NewServiceContextStreamInterceptor(options ServiceContextInterceptorOptions
 			return err
 		}
 
-		return handler(srv, &contextServerStream{ServerStream: stream, ctx: in})
+		return handler(srv, &contextServerStream{
+			ServerStream: stream,
+			ctx:          in,
+		})
 	}
 }
 
+// contextServerStream 让流式处理器读取拦截器构建的业务上下文。
 type contextServerStream struct {
 	// ServerStream 保留原始收发及状态接口，仅替换 Context 访问器。
 	grpc.ServerStream
@@ -70,6 +74,7 @@ type contextServerStream struct {
 	ctx context.Context
 }
 
+// Context 返回当前流绑定的业务上下文。
 func (s *contextServerStream) Context() context.Context { return s.ctx }
 
 // incomingContextBuilder 供 unary/stream 复用相同的精确跳过与绑定策略。
@@ -104,12 +109,15 @@ func incomingContextBuilder(options ServiceContextInterceptorOptions) func(conte
 		}
 
 		build := service.BuildContextOptions{
-			ServiceAppId: options.ServiceAppId, ServiceInstanceId: options.ServiceInstanceId,
-			ServiceMethod: constant.RequestMethodGrpcString, ServicePath: method, ClientIp: ip,
+			ServiceAppId:      options.ServiceAppId,
+			ServiceInstanceId: options.ServiceInstanceId,
+			ServiceMethod:     constant.RequestMethodGrpcString,
+			ServicePath:       method,
+			ClientIp:          ip,
 		}
 
+		// 免验签方法仍构造本地上下文，不从普通请求头恢复可信身份。
 		if !skip[method] {
-			// 独立入口只跳过验签，不从普通头恢复任何可信身份。
 			build.AuthzVerification = options.AuthzVerification
 		}
 

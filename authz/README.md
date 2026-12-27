@@ -31,15 +31,12 @@
     "public_key_path": "/etc/firefly/authz/keys/default-pub.pem",
     "issuer": "firefly-authz",
     "clock_skew": "5s",
-    "skip_methods": [
-      "/grpc.health.v1.Health/Check",
-      "/grpc.health.v1.Health/Watch"
-    ]
+    "skip_methods": []
   }
 }
 ```
 
-业务入口必须装配 `authz_verification`，配置必须提供 `public_key_path`；HTTP/gRPC 适配器漏配 verifier 时拒绝执行 handler。不再通过 `enabled` 字段做运行时开关；健康、管理等独立入口只能通过精确 skip 配置跳过，跳过不建立可信身份。
+业务入口必须装配 `authz_verification` 并提供 `public_key_path`。gRPC 服务可在 `skip_methods` 中追加库或业务接口的完整方法名，例如 `"/example.Probe/Status"`。免验签入口不建立可信用户或上一跳服务身份。
 
 启用验签时，入口必须传入本地 `ServiceAppId`；HTTP / gRPC 适配器独立捕获实际入口并校验签名 `service_app_id / service_method / service_path`。授权 `method / path` 不作为缺失投递绑定的回退。
 
@@ -57,7 +54,7 @@ gm.NewServiceContextUnaryInterceptor(gm.ServiceContextInterceptorOptions{
     ServiceAppId:      bootstrapConfig.App.Id,
     ServiceInstanceId: bootstrapConfig.App.InstanceId,
     AuthzVerification: verification.AuthzVerification,
-    AuthzSkipMethods:  verification.AuthzSkipMethods,
+    AuthzSkipMethods:  append(gm.HealthCheckMethods(), verification.AuthzSkipMethods...),
 })
 ```
 

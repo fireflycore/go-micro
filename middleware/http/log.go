@@ -15,7 +15,10 @@ func NewAccessLogger(log *logger.AccessLogger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			sw := &HttpStatusResponseWriter{ResponseWriter: w, status: http.StatusOK}
+			sw := &HttpStatusResponseWriter{
+				ResponseWriter: w,
+				status:         http.StatusOK,
+			}
 
 			next.ServeHTTP(sw, r)
 

@@ -19,7 +19,22 @@ func TestSignatureSubjects(t *testing.T) {
 		// user 表示是否同时携带独立的已验证用户视图。
 		user bool
 	}{
-		{"anonymous", false}, {"user", true}, {"service", false}, {"service", true},
+		{
+			subject: "anonymous",
+			user:    false,
+		},
+		{
+			subject: "user",
+			user:    true,
+		},
+		{
+			subject: "service",
+			user:    false,
+		},
+		{
+			subject: "service",
+			user:    true,
+		},
 	} {
 		t.Run(tc.subject+string(rune(boolInt(tc.user)+'0')), func(t *testing.T) {
 			c, err := service.VerifyAuthzSign(authzTestSign(t, authzTestClaims(tc.subject, tc.user)), authzTestOptions())
@@ -51,13 +66,25 @@ func TestSignatureRejectsInvalidContract(t *testing.T) {
 		"wrong actual protocol": func(c map[string]any) { c["service_method"] = "POST" },
 		"wrong actual path":     func(c map[string]any) { c["service_path"] = "/other" },
 		"missing binding":       func(c map[string]any) { delete(c, "service_path") },
-		"no fallback":           func(c map[string]any) { delete(c, "service_method"); c["method"] = "GRPC" },
-		"long proof":            func(c map[string]any) { c["exp"] = authzTestNow.Unix() + 300 },
-		"future":                func(c map[string]any) { c["iat"] = authzTestNow.Unix() + 20; c["exp"] = authzTestNow.Unix() + 80 },
-		"expired":               func(c map[string]any) { c["iat"] = authzTestNow.Unix() - 60; c["exp"] = authzTestNow.Unix() },
-		"null":                  func(c map[string]any) { c["trace_id"] = nil },
-		"wrong time type":       func(c map[string]any) { c["iat"] = "1792627200" },
-		"case insensitive JSON": func(c map[string]any) { c["METHOD"] = c["method"]; delete(c, "method") },
+		"no fallback": func(c map[string]any) {
+			delete(c, "service_method")
+			c["method"] = "GRPC"
+		},
+		"long proof": func(c map[string]any) { c["exp"] = authzTestNow.Unix() + 300 },
+		"future": func(c map[string]any) {
+			c["iat"] = authzTestNow.Unix() + 20
+			c["exp"] = authzTestNow.Unix() + 80
+		},
+		"expired": func(c map[string]any) {
+			c["iat"] = authzTestNow.Unix() - 60
+			c["exp"] = authzTestNow.Unix()
+		},
+		"null":            func(c map[string]any) { c["trace_id"] = nil },
+		"wrong time type": func(c map[string]any) { c["iat"] = "1792627200" },
+		"case insensitive JSON": func(c map[string]any) {
+			c["METHOD"] = c["method"]
+			delete(c, "method")
+		},
 	}
 	for name, mutate := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -126,20 +153,36 @@ var authzTestKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 // authzTestClaims 构造四种主体/用户组合，授权 HTTP 入口与实际 gRPC 投递故意不同。
 func authzTestClaims(subject string, user bool) map[string]any {
 	c := map[string]any{
-		"iss": "firefly-authz", "sub": "anonymous", "subject_type": subject,
-		"method": "POST", "path": "/v1/items", "service_app_id": "B",
-		"service_method": "GRPC", "service_path": "/items.Service/Get",
-		"decision": "allow", "decision_id": "decision", "iat": authzTestNow.Unix(), "exp": authzTestNow.Unix() + 60,
+		"iss":            "firefly-authz",
+		"sub":            "anonymous",
+		"subject_type":   subject,
+		"method":         "POST",
+		"path":           "/v1/items",
+		"service_app_id": "B",
+		"service_method": "GRPC",
+		"service_path":   "/items.Service/Get",
+		"decision":       "allow",
+		"decision_id":    "decision",
+		"iat":            authzTestNow.Unix(),
+		"exp":            authzTestNow.Unix() + 60,
 	}
 	if user {
 		// 用户租户独立保留，不与服务主体会话或租户建立隐式关联。
-		c["user_context"] = map[string]any{"session": "secret-session", "user_id": "user", "app_id": "login-app", "tenant_id": "user-tenant"}
+		c["user_context"] = map[string]any{
+			"session":   "secret-session",
+			"user_id":   "user",
+			"app_id":    "login-app",
+			"tenant_id": "user-tenant",
+		}
 	}
 	switch subject {
 	case "user":
-		c["sub"], c["subject_app_id"] = "user", "login-app"
+		c["sub"] = "user"
+		c["subject_app_id"] = "login-app"
 	case "service":
-		c["sub"], c["subject_app_id"], c["invoke_service_app_id"] = "A", "A", "A"
+		c["sub"] = "A"
+		c["subject_app_id"] = "A"
+		c["invoke_service_app_id"] = "A"
 	}
 	return c
 }
@@ -169,8 +212,13 @@ func authzTestSignRawHeader(payload, header string) string {
 // authzTestOptions 固定本地投递绑定，不从待验声明生成预期服务或入口。
 func authzTestOptions() service.AuthzSignVerificationOptions {
 	return service.AuthzSignVerificationOptions{
-		PublicKeys: map[string]ed25519.PublicKey{"default": authzTestKey.Public().(ed25519.PublicKey)}, Issuer: "firefly-authz",
-		ExpectedServiceAppId: "B", ExpectedServiceMethod: "GRPC", ExpectedServicePath: "/items.Service/Get",
-		Now: func() time.Time { return authzTestNow },
+		PublicKeys: map[string]ed25519.PublicKey{
+			"default": authzTestKey.Public().(ed25519.PublicKey),
+		},
+		Issuer:                "firefly-authz",
+		ExpectedServiceAppId:  "B",
+		ExpectedServiceMethod: "GRPC",
+		ExpectedServicePath:   "/items.Service/Get",
+		Now:                   func() time.Time { return authzTestNow },
 	}
 }

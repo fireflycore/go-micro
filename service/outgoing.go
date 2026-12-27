@@ -60,7 +60,9 @@ type OutgoingContext struct {
 }
 
 // 默认格式化不展开出站对象中的凭证。
-func (OutgoingContext) String() string   { return "OutgoingContext{redacted}" }
+func (OutgoingContext) String() string { return "OutgoingContext{redacted}" }
+
+// GoString 避免使用 %#v 格式化时泄露出站请求中的敏感信息。
 func (OutgoingContext) GoString() string { return "OutgoingContext{redacted}" }
 
 // BuildOutgoingContext 只读运行时视图，缺少当前服务凭证时失败，不降级为用户直调。
@@ -92,10 +94,20 @@ func BuildOutgoingContext(ctx context.Context, target OutgoingTarget, serviceAut
 	user, _ := ctx.Value(authorityValueKey).(string)
 	// 创建新对象，确保顺序和并发调用之间不会共享可修改的出站字段。
 	out := &OutgoingContext{
-		OutgoingTarget: target, UserAuthority: user, ServiceAuthority: serviceAuthority,
-		InvokeAppId: c.ServiceAppId, InvokeMethod: c.ServiceMethod, InvokePath: c.ServicePath,
-		AppLanguage: c.AppLanguage, AppVersion: c.AppVersion, SystemType: c.SystemType, SystemName: c.SystemName, SystemVersion: c.SystemVersion,
-		ClientType: c.ClientType, ClientName: c.ClientName, ClientVersion: c.ClientVersion,
+		OutgoingTarget:   target,
+		UserAuthority:    user,
+		ServiceAuthority: serviceAuthority,
+		InvokeAppId:      c.ServiceAppId,
+		InvokeMethod:     c.ServiceMethod,
+		InvokePath:       c.ServicePath,
+		AppLanguage:      c.AppLanguage,
+		AppVersion:       c.AppVersion,
+		SystemType:       c.SystemType,
+		SystemName:       c.SystemName,
+		SystemVersion:    c.SystemVersion,
+		ClientType:       c.ClientType,
+		ClientName:       c.ClientName,
+		ClientVersion:    c.ClientVersion,
 	}
 
 	carrier := propagation.MapCarrier{}
@@ -106,7 +118,9 @@ func BuildOutgoingContext(ctx context.Context, target OutgoingTarget, serviceAut
 	}
 
 	p.Inject(ctx, carrier)
-	out.TraceParent, out.TraceState, out.Baggage = carrier.Get(constant.TraceParent), carrier.Get(constant.TraceState), carrier.Get(constant.Baggage)
+	out.TraceParent = carrier.Get(constant.TraceParent)
+	out.TraceState = carrier.Get(constant.TraceState)
+	out.Baggage = carrier.Get(constant.Baggage)
 
 	return out, nil
 }
@@ -115,12 +129,19 @@ func BuildOutgoingContext(ctx context.Context, target OutgoingTarget, serviceAut
 func (o *OutgoingContext) Metadata() metadata.MD {
 	md := metadata.MD{}
 	values := map[string]string{
-		constant.UserAuthority: o.UserAuthority, constant.ServiceAuthority: o.ServiceAuthority,
-		constant.InvokeMethod: o.InvokeMethod, constant.InvokePath: o.InvokePath,
-		constant.AppLanguage: o.AppLanguage, constant.AppVersion: o.AppVersion,
-		constant.SystemName: o.SystemName, constant.SystemVersion: o.SystemVersion,
-		constant.ClientName: o.ClientName, constant.ClientVersion: o.ClientVersion,
-		constant.TraceParent: o.TraceParent, constant.TraceState: o.TraceState, constant.Baggage: o.Baggage,
+		constant.UserAuthority:    o.UserAuthority,
+		constant.ServiceAuthority: o.ServiceAuthority,
+		constant.InvokeMethod:     o.InvokeMethod,
+		constant.InvokePath:       o.InvokePath,
+		constant.AppLanguage:      o.AppLanguage,
+		constant.AppVersion:       o.AppVersion,
+		constant.SystemName:       o.SystemName,
+		constant.SystemVersion:    o.SystemVersion,
+		constant.ClientName:       o.ClientName,
+		constant.ClientVersion:    o.ClientVersion,
+		constant.TraceParent:      o.TraceParent,
+		constant.TraceState:       o.TraceState,
+		constant.Baggage:          o.Baggage,
 	}
 
 	if o.SystemType != 0 {

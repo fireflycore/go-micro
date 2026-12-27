@@ -125,8 +125,8 @@ type CachedServiceAuthorityProvider struct {
 	lifecycleMu sync.Mutex
 	// lifecycleCancel 保存后台刷新协程的取消函数。
 	lifecycleCancel context.CancelFunc
-	// lifecycleID 标记后台协程代次，避免旧协程退出时清理掉新协程状态。
-	lifecycleID uint64
+	// lifecycleId 标记后台协程代次，避免旧协程退出时清理掉新协程状态。
+	lifecycleId uint64
 }
 
 // NewServiceAuthorityProvider 根据配置和取 token 函数构造缓存型 provider。
@@ -262,11 +262,11 @@ func (p *CachedServiceAuthorityProvider) Start(ctx context.Context) error {
 	}
 	// 为后台刷新协程派生独立取消信号。
 	runCtx, cancel := context.WithCancel(ctx)
-	p.lifecycleID++
-	lifecycleID := p.lifecycleID
+	p.lifecycleId++
+	lifecycleId := p.lifecycleId
 	p.lifecycleCancel = cancel
 	// 后台协程会立即 fetch 一次，失败后按固定退避继续无限重试。
-	go p.runRefreshLoop(runCtx, lifecycleID)
+	go p.runRefreshLoop(runCtx, lifecycleId)
 	return nil
 }
 
@@ -280,7 +280,7 @@ func (p *CachedServiceAuthorityProvider) Stop() {
 	p.lifecycleMu.Lock()
 	cancel := p.lifecycleCancel
 	p.lifecycleCancel = nil
-	p.lifecycleID++
+	p.lifecycleId++
 	p.lifecycleMu.Unlock()
 	// 在锁外执行 cancel，避免 fetch 侧回调间接触发锁竞争。
 	if cancel != nil {
@@ -289,9 +289,9 @@ func (p *CachedServiceAuthorityProvider) Stop() {
 }
 
 // runRefreshLoop 按“立即获取、成功等刷新窗口、失败按 10m 到 60m 退避”的规则运行。
-func (p *CachedServiceAuthorityProvider) runRefreshLoop(ctx context.Context, lifecycleID uint64) {
+func (p *CachedServiceAuthorityProvider) runRefreshLoop(ctx context.Context, lifecycleId uint64) {
 	// 协程自然退出时清理生命周期状态，允许外部在父 context 取消后重新 Start。
-	defer p.clearLifecycle(lifecycleID)
+	defer p.clearLifecycle(lifecycleId)
 	// retryCount 只统计连续失败次数，成功后必须清零。
 	retryCount := 0
 	for {
@@ -317,11 +317,12 @@ func (p *CachedServiceAuthorityProvider) runRefreshLoop(ctx context.Context, lif
 	}
 }
 
-func (p *CachedServiceAuthorityProvider) clearLifecycle(lifecycleID uint64) {
+// clearLifecycle 仅清理指定代次的后台刷新任务。
+func (p *CachedServiceAuthorityProvider) clearLifecycle(lifecycleId uint64) {
 	// 只允许当前代次清理自身状态，避免旧协程退出时覆盖新协程。
 	p.lifecycleMu.Lock()
 	defer p.lifecycleMu.Unlock()
-	if p.lifecycleID == lifecycleID {
+	if p.lifecycleId == lifecycleId {
 		p.lifecycleCancel = nil
 	}
 }
@@ -348,6 +349,7 @@ func (p *CachedServiceAuthorityProvider) refreshOnce(ctx context.Context) bool {
 	return true
 }
 
+// currentToken 读取未过期的服务凭证，不可用时附带最近的刷新错误。
 func (p *CachedServiceAuthorityProvider) currentToken(now time.Time) (string, bool, error) {
 	// 读锁保护热路径读取，避免被后台刷新中的写入打断。
 	p.mu.RLock()
@@ -366,6 +368,7 @@ func (p *CachedServiceAuthorityProvider) currentToken(now time.Time) (string, bo
 	return token, true, nil
 }
 
+// recordRefreshError 保存最近一次失败，保留仍有效的凭证。
 func (p *CachedServiceAuthorityProvider) recordRefreshError(err error) {
 	// 空错误无需记录，避免覆盖更有价值的最近错误。
 	if err == nil {
@@ -377,6 +380,7 @@ func (p *CachedServiceAuthorityProvider) recordRefreshError(err error) {
 	p.mu.Unlock()
 }
 
+// nextRefreshDelay 计算距离下一次主动刷新的等待时间。
 func (p *CachedServiceAuthorityProvider) nextRefreshDelay() time.Duration {
 	// 读取过期时间和刷新窗口，计算下一次主动刷新时间。
 	p.mu.RLock()
@@ -396,6 +400,7 @@ func (p *CachedServiceAuthorityProvider) nextRefreshDelay() time.Duration {
 	return delay
 }
 
+// retryDelay 根据连续失败次数计算重试间隔，并限制最大等待时间。
 func (p *CachedServiceAuthorityProvider) retryDelay(retryCount int) time.Duration {
 	// retryCount 小于 1 时按首次失败处理。
 	if retryCount < 1 {
@@ -410,6 +415,7 @@ func (p *CachedServiceAuthorityProvider) retryDelay(retryCount int) time.Duratio
 	return delay
 }
 
+// sleepServiceAuthorityRefresh 等待下一轮刷新，等待期间被取消时返回 false。
 func sleepServiceAuthorityRefresh(ctx context.Context, delay time.Duration) bool {
 	// 非正数延迟没有等待意义，调用方可以立即进入下一轮。
 	if delay <= 0 {
@@ -456,6 +462,7 @@ func ParseServiceAuthorityExpiresAt(value string) (time.Time, error) {
 	return expiresAt.UTC(), nil
 }
 
+// validateServiceAuthorityToken 确认新凭证非空且尚未过期。
 func validateServiceAuthorityToken(token *ServiceAuthorityToken, now time.Time) error {
 	// fetch 返回 nil 说明没有拿到有效 token。
 	if token == nil {
@@ -477,6 +484,7 @@ func validateServiceAuthorityToken(token *ServiceAuthorityToken, now time.Time) 
 	return nil
 }
 
+// parseServiceAuthorityRefreshBefore 解析到期前的提前刷新时长。
 func parseServiceAuthorityRefreshBefore(value string) (time.Duration, error) {
 	// 未配置时使用默认刷新窗口。
 	value = strings.TrimSpace(value)

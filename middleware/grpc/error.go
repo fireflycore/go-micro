@@ -98,6 +98,7 @@ func ErrorToStatus(options ...ErrorToStatusOption) grpc.UnaryServerInterceptor {
 	}
 }
 
+// buildErrorToStatusOptions 合并错误映射选项，并修正无效的默认状态码。
 func buildErrorToStatusOptions(options ...ErrorToStatusOption) ErrorToStatusOptions {
 	out := ErrorToStatusOptions{
 		ValidationCode:            codes.InvalidArgument,
@@ -114,6 +115,7 @@ func buildErrorToStatusOptions(options ...ErrorToStatusOption) ErrorToStatusOpti
 	return out
 }
 
+// normalizeErrorToStatus 保留已有 gRPC 状态，按错误类型和自定义映射转换其他错误。
 func normalizeErrorToStatus(err error, options ErrorToStatusOptions) error {
 	if err == nil {
 		return nil
@@ -150,6 +152,7 @@ func normalizeErrorToStatus(err error, options ErrorToStatusOptions) error {
 	return status.Error(options.DefaultCode, message)
 }
 
+// normalizeErrorStatusCode 防止将错误映射为成功状态。
 func normalizeErrorStatusCode(code codes.Code, fallback codes.Code) codes.Code {
 	if code == codes.OK {
 		return fallback

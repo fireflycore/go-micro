@@ -12,7 +12,7 @@
 - 按允许列表收集入站输入，验签后建立可信身份，剥离原始凭证和签名
 - 构造服务内唯一主上下文 `service.Context`
 - 从当前 OTel span 提取 trace 标识快照
-- 业务入口必须本地验签 `x-firefly-authz-sign`，漏装配置时拒绝请求
+- 除显式免验签的方法外，入口本地验证 `x-firefly-authz-sign`，漏装配置时拒绝请求
 
 **推荐用途**：
 - 在 gRPC 服务端入口统一注入 `service.Context`
@@ -26,6 +26,22 @@
 `ServiceAppId / ServiceInstanceId` 是当前业务服务自身身份，通常来自 `bootstrapConfig.App.Id` 和 `bootstrapConfig.App.InstanceId`。它们只服务本地日志、OTel 和 gormx 等组件，不参与 authz 授权元组，也不会随出站调用透传。
 
 业务入口必须配置 `AuthzVerification` 和本地 `ServiceAppId`，漏配验签规则返回 Internal，不执行 handler。实际 `GRPC / FullMethod` 来自拦截器，并与签名 `Service*` 全量比较。默认 ClientIp 是连接 peer，可信代理提取必须显式注入 callback。健康 / 管理等跳过项只精确匹配，不产生可信身份。
+
+#### 健康检查与免验签方法
+
+`gm.HealthCheckMethods()` 每次返回独立的标准健康检查方法切片，包含 Check、List、Watch。服务在装配时按需追加库或业务接口的完整方法名，将合并结果交给一元和流式拦截器。
+
+```go
+skip := append(gm.HealthCheckMethods(), verification.AuthzSkipMethods...)
+options := gm.ServiceContextInterceptorOptions{
+    ServiceAppId:      bootstrapConfig.App.Id,
+    ServiceInstanceId: bootstrapConfig.App.InstanceId,
+    AuthzVerification: verification.AuthzVerification,
+    AuthzSkipMethods:  skip,
+}
+```
+
+拦截器只对 `AuthzSkipMethods` 中精确匹配的入口跳过验签，不建立可信用户或上一跳服务身份。`gm.ValidateBusinessMethods` 核对构建能力时只排除标准健康检查，不读取服务的免验签配置。
 
 ### 2. Access Logger (`NewAccessLogger`)
 

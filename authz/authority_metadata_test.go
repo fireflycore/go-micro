@@ -22,7 +22,9 @@ func (p fixedServiceAuthorityProvider) ServiceAuthority(context.Context) (string
 func TestStreamClientFreshMetadata(t *testing.T) {
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(
 		constant.UserAuthority, "user", constant.AuthzSign, "old"), service.BuildContextOptions{
-		ServiceAppId: "B", ServiceMethod: "GRPC", ServicePath: "/B/Get",
+		ServiceAppId:  "B",
+		ServiceMethod: "GRPC",
+		ServicePath:   "/B/Get",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +52,8 @@ func TestStreamClientFreshMetadata(t *testing.T) {
 
 // failingServiceAuthorityProvider 模拟服务凭证获取失败。
 type failingServiceAuthorityProvider struct {
-	err error // 需要原样向调用方传递的获取错误。
+	// 需要原样向调用方传递的获取错误。
+	err error
 }
 
 func (p failingServiceAuthorityProvider) ServiceAuthority(context.Context) (string, error) {
@@ -60,11 +63,18 @@ func (p failingServiceAuthorityProvider) ServiceAuthority(context.Context) (stri
 // TestOutgoingPrivateAuthorityAndNoDowngrade 验证私有用户凭证继承与服务身份不可降级。
 func TestOutgoingPrivateAuthorityAndNoDowngrade(t *testing.T) {
 	md := metadata.Pairs(constant.UserAuthority, "user", constant.AuthzSign, "old", constant.ServiceAuthority, "upstream", constant.AppVersion, "1")
-	ctx, err := service.NewIncomingContext(context.Background(), md, service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "GRPC", ServicePath: "/B/Get"})
+	ctx, err := service.NewIncomingContext(context.Background(), md, service.BuildContextOptions{
+		ServiceAppId:  "B",
+		ServiceMethod: "GRPC",
+		ServicePath:   "/B/Get",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := service.OutgoingTarget{TargetMethod: "GRPC", TargetPath: "/C/Get"}
+	target := service.OutgoingTarget{
+		TargetMethod: "GRPC",
+		TargetPath:   "/C/Get",
+	}
 	out, err := PrepareOutgoingAuthorityMetadata(ctx, target, fixedServiceAuthorityProvider("B-token"))
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +84,11 @@ func TestOutgoingPrivateAuthorityAndNoDowngrade(t *testing.T) {
 		t.Fatal(out)
 	}
 	// 缺少提供器、返回空值和获取失败都必须拒绝，不能退化成用户直调。
-	for _, p := range []ServiceAuthorityProvider{nil, fixedServiceAuthorityProvider(""), failingServiceAuthorityProvider{errors.New("unavailable")}} {
+	for _, p := range []ServiceAuthorityProvider{
+		nil,
+		fixedServiceAuthorityProvider(""),
+		failingServiceAuthorityProvider{err: errors.New("unavailable")},
+	} {
 		if _, err := PrepareOutgoingAuthorityMetadata(ctx, target, p); err == nil {
 			t.Fatal("downgraded provider failure")
 		}
@@ -90,7 +104,11 @@ func TestOutgoingPrivateAuthorityAndNoDowngrade(t *testing.T) {
 // TestGRPCOutgoingRejectsNonASCII 在发送前拒绝 gRPC 无法编码的观测值，不发明隐式转义协议。
 func TestGRPCOutgoingRejectsNonASCII(t *testing.T) {
 	ctx, err := service.NewIncomingContext(context.Background(), metadata.Pairs(constant.ClientName, "中文客户端"),
-		service.BuildContextOptions{ServiceAppId: "B", ServiceMethod: "POST", ServicePath: "/entry"})
+		service.BuildContextOptions{
+			ServiceAppId:  "B",
+			ServiceMethod: "POST",
+			ServicePath:   "/entry",
+		})
 	if err != nil {
 		t.Fatal(err)
 	}

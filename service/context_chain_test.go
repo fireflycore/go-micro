@@ -21,9 +21,12 @@ func (p chainAuthorityProvider) ServiceAuthority(context.Context) (string, error
 // chainClaims 仅模拟每跳 authz 重新签发，实际入口始终由测试中的本地适配事实提供。
 func chainClaims(subject string, user bool, invokeApp, targetApp, path string) map[string]any {
 	claims := authzTestClaims(subject, user)
-	claims["service_app_id"], claims["service_path"] = targetApp, path
+	claims["service_app_id"] = targetApp
+	claims["service_path"] = path
 	if subject == constant.SubjectTypeService {
-		claims["sub"], claims["subject_app_id"], claims["invoke_service_app_id"] = invokeApp, invokeApp, invokeApp
+		claims["sub"] = invokeApp
+		claims["subject_app_id"] = invokeApp
+		claims["invoke_service_app_id"] = invokeApp
 	}
 	return claims
 }
@@ -33,8 +36,10 @@ func chainEntry(t *testing.T, md metadata.MD, app, path string) context.Context 
 	t.Helper()
 	verification := authzTestOptions()
 	ctx, err := service.NewIncomingContext(context.Background(), md, service.BuildContextOptions{
-		ServiceAppId: app, ServiceInstanceId: app + "-instance",
-		ServiceMethod: constant.RequestMethodGrpcString, ServicePath: path,
+		ServiceAppId:      app,
+		ServiceInstanceId: app + "-instance",
+		ServiceMethod:     constant.RequestMethodGrpcString,
+		ServicePath:       path,
 		AuthzVerification: &verification,
 	})
 	if err != nil {
@@ -47,17 +52,38 @@ func chainEntry(t *testing.T, md metadata.MD, app, path string) context.Context 
 // 本测试仅覆盖框架协议，不代表真实 authz 已验证 token、在线 session 或 API 权限。
 func TestContextChainKeepsUserAndReplacesEachHop(t *testing.T) {
 	for _, tc := range []struct {
-		name    string // 四种原始入口分别验证，不用服务身份覆盖用户视图。
-		subject string // A 入口签名的授权主体类型。
-		user    bool   // 是否应贯穿整条链保留独立用户身份及私有凭证。
+		// 四种原始入口分别验证，不用服务身份覆盖用户视图。
+		name string
+		// A 入口签名的授权主体类型。
+		subject string
+		// 是否应贯穿整条链保留独立用户身份及私有凭证。
+		user bool
 	}{
-		{name: "anonymous", subject: constant.SubjectTypeAnonymous},
-		{name: "user", subject: constant.SubjectTypeUser, user: true},
-		{name: "service", subject: constant.SubjectTypeService},
-		{name: "dual_token", subject: constant.SubjectTypeService, user: true},
+		{
+			name:    "anonymous",
+			subject: constant.SubjectTypeAnonymous,
+		},
+		{
+			name:    "user",
+			subject: constant.SubjectTypeUser,
+			user:    true,
+		},
+		{
+			name:    "service",
+			subject: constant.SubjectTypeService,
+		},
+		{
+			name:    "dual_token",
+			subject: constant.SubjectTypeService,
+			user:    true,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const aPath, bPath, cPath = "/a.Service/Run", "/b.Service/Run", "/c.Service/Run"
+			const (
+				aPath = "/a.Service/Run"
+				bPath = "/b.Service/Run"
+				cPath = "/c.Service/Run"
+			)
 			proofA := authzTestSign(t, chainClaims(tc.subject, tc.user, "origin-service", "A", aPath))
 			incoming := metadata.Pairs(constant.AuthzSign, proofA, constant.InvokeMethod, "POST", constant.InvokePath, "/origin")
 			userAuthority := ""
@@ -80,7 +106,9 @@ func TestContextChainKeepsUserAndReplacesEachHop(t *testing.T) {
 
 			// A 的下一跳必须使用 A 的 provider，不继承 A 入口的授权证明或普通身份头。
 			toB, err := authz.PrepareOutgoingAuthorityMetadata(ctxA, service.OutgoingTarget{
-				TargetAppId: "B", TargetMethod: constant.RequestMethodGrpcString, TargetPath: bPath,
+				TargetAppId:  "B",
+				TargetMethod: constant.RequestMethodGrpcString,
+				TargetPath:   bPath,
 			}, chainAuthorityProvider("A-token"))
 			if err != nil {
 				t.Fatal(err)
@@ -95,7 +123,9 @@ func TestContextChainKeepsUserAndReplacesEachHop(t *testing.T) {
 
 			// B 再调用 C：更换当前服务凭证和 Invoke 入口，独立保留原始用户。
 			toC, err := authz.PrepareOutgoingAuthorityMetadata(ctxB, service.OutgoingTarget{
-				TargetAppId: "C", TargetMethod: constant.RequestMethodGrpcString, TargetPath: cPath,
+				TargetAppId:  "C",
+				TargetMethod: constant.RequestMethodGrpcString,
+				TargetPath:   cPath,
 			}, chainAuthorityProvider("B-token"))
 			if err != nil {
 				t.Fatal(err)
@@ -121,13 +151,17 @@ func TestContextChainKeepsUserAndReplacesEachHop(t *testing.T) {
 
 			// 同一 B 请求顺序调用不同目标时，每份出站视图与 metadata 均独立持有。
 			first, err := service.BuildOutgoingContext(ctxB, service.OutgoingTarget{
-				TargetAppId: "C", TargetMethod: constant.RequestMethodGrpcString, TargetPath: cPath,
+				TargetAppId:  "C",
+				TargetMethod: constant.RequestMethodGrpcString,
+				TargetPath:   cPath,
 			}, "B-token")
 			if err != nil {
 				t.Fatal(err)
 			}
 			second, err := service.BuildOutgoingContext(ctxB, service.OutgoingTarget{
-				TargetAppId: "D", TargetMethod: constant.RequestMethodGrpcString, TargetPath: "/d.Service/Other",
+				TargetAppId:  "D",
+				TargetMethod: constant.RequestMethodGrpcString,
+				TargetPath:   "/d.Service/Other",
 			}, "B-token")
 			if err != nil {
 				t.Fatal(err)
@@ -152,7 +186,14 @@ func checkChainOutgoing(t *testing.T, md metadata.MD, user, authority, invokePat
 		service.ParseMetaKey(md, constant.InvokeMethod) != constant.RequestMethodGrpcString || service.ParseMetaKey(md, constant.InvokePath) != invokePath {
 		t.Fatal("wrong outgoing credential or Invoke entry")
 	}
-	for _, key := range []string{constant.AuthzSign, constant.UserId, constant.Session, constant.AppId, constant.SubjectType, constant.DecisionId} {
+	for _, key := range []string{
+		constant.AuthzSign,
+		constant.UserId,
+		constant.Session,
+		constant.AppId,
+		constant.SubjectType,
+		constant.DecisionId,
+	} {
 		if len(md.Get(key)) != 0 {
 			t.Fatal("unexpected inherited header: " + key)
 		}

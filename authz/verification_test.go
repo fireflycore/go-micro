@@ -145,7 +145,10 @@ func writePublicKeyPEM(t *testing.T, publicKey any) string {
 	// 生成临时 PEM 文件路径。
 	path := filepath.Join(t.TempDir(), "public-key.pem")
 	// 写入 PEM 公钥。
-	data := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	data := pem.EncodeToMemory(&pem.Block{
+		Type:  "PUBLIC KEY",
+		Bytes: der,
+	})
 	if err := os.WriteFile(path, data, 0644); err != nil {
 		t.Fatalf("write public key failed: %v", err)
 	}

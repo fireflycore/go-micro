@@ -22,18 +22,42 @@ func TestHTTPActualBindingAndPrivateHeaders(t *testing.T) {
 	now := time.Unix(1792627200, 0)
 	key := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 	claims := map[string]any{
-		"iss": "firefly-authz", "sub": "A", "subject_type": "service", "subject_app_id": "A", "invoke_service_app_id": "A",
-		"method": "POST", "path": "/v1/items", "service_app_id": "B", "service_method": "POST", "service_path": "/v1/items",
-		"decision": "allow", "decision_id": "decision", "iat": now.Unix(), "exp": now.Unix() + 60,
-		"user_context": map[string]any{"session": "secret-session", "user_id": "user", "app_id": "login-app", "tenant_id": "user-tenant"},
+		"iss":                   "firefly-authz",
+		"sub":                   "A",
+		"subject_type":          "service",
+		"subject_app_id":        "A",
+		"invoke_service_app_id": "A",
+		"method":                "POST",
+		"path":                  "/v1/items",
+		"service_app_id":        "B",
+		"service_method":        "POST",
+		"service_path":          "/v1/items",
+		"decision":              "allow",
+		"decision_id":           "decision",
+		"iat":                   now.Unix(),
+		"exp":                   now.Unix() + 60,
+		"user_context": map[string]any{
+			"session":   "secret-session",
+			"user_id":   "user",
+			"app_id":    "login-app",
+			"tenant_id": "user-tenant",
+		},
 	}
 	options := service.AuthzSignVerificationOptions{
-		PublicKeys: map[string]ed25519.PublicKey{"default": key.Public().(ed25519.PublicKey)}, Issuer: "firefly-authz",
-		ExpectedServiceAppId: "B", ExpectedServiceMethod: "POST", ExpectedServicePath: "/v1/items",
-		Now: func() time.Time { return now },
+		PublicKeys: map[string]ed25519.PublicKey{
+			"default": key.Public().(ed25519.PublicKey),
+		},
+		Issuer:                "firefly-authz",
+		ExpectedServiceAppId:  "B",
+		ExpectedServiceMethod: "POST",
+		ExpectedServicePath:   "/v1/items",
+		Now:                   func() time.Time { return now },
 	}
 	called := 0
-	handler := NewServiceContextMiddleware(ServiceContextOptions{ServiceAppId: "B", AuthzVerification: &options})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := NewServiceContextMiddleware(ServiceContextOptions{
+		ServiceAppId:      "B",
+		AuthzVerification: &options,
+	})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called++
 		c := service.MustFromContext(r.Context())
 		if c.ServiceMethod != "POST" || c.ServicePath != "/v1/items" || c.ClientIp != "127.0.0.1" || c.UserContext.AppId != "login-app" {
@@ -94,19 +118,43 @@ func signContextTestClaims(t *testing.T, key ed25519.PrivateKey, claims map[stri
 // TestHTTPMissingVerificationFailsClosed 区分验签装配缺失与精确配置的独立入口。
 func TestHTTPMissingVerificationFailsClosed(t *testing.T) {
 	for _, sample := range []struct {
-		method     string // 实际 HTTP 方法，不允许仅按路径扩大豁免。
-		path       string // 实际路径，跳过规则不使用前缀匹配。
-		wantStatus int    // 业务入口装配缺失返回 500，独立入口正常执行。
+		// 实际 HTTP 方法，不允许仅按路径扩大豁免。
+		method string
+		// 实际路径，跳过规则不使用前缀匹配。
+		path string
+		// 业务入口装配缺失返回 500，独立入口正常执行。
+		wantStatus int
 	}{
-		{"POST", "/v1/items", http.StatusInternalServerError},
-		{"POST", "/health", http.StatusInternalServerError},
-		{"GET", "/health/detail", http.StatusInternalServerError},
-		{"GET", "/health", http.StatusNoContent},
+		{
+			method:     "POST",
+			path:       "/v1/items",
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			method:     "POST",
+			path:       "/health",
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			method:     "GET",
+			path:       "/health/detail",
+			wantStatus: http.StatusInternalServerError,
+		},
+		{
+			method:     "GET",
+			path:       "/health",
+			wantStatus: http.StatusNoContent,
+		},
 	} {
 		t.Run(sample.method+sample.path, func(t *testing.T) {
 			called := false
 			handler := NewServiceContextMiddleware(ServiceContextOptions{
-				ServiceAppId: "B", SkipEntries: map[string]map[string]bool{"GET": {"/health": true}},
+				ServiceAppId: "B",
+				SkipEntries: map[string]map[string]bool{
+					"GET": {
+						"/health": true,
+					},
+				},
 			})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				called = true
 				c := service.MustFromContext(r.Context())

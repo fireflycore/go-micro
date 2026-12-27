@@ -32,15 +32,15 @@ type VerificationConfig struct {
 	Issuer string `json:"issuer" yaml:"issuer"`
 	// ClockSkew 是允许的时钟偏差，只允许 0s 到 5s。
 	ClockSkew string `json:"clock_skew" yaml:"clock_skew"`
-	// SkipMethods 是不执行 authz 上下文验签的 gRPC FullMethod 列表。
+	// SkipMethods 指定免验签的 gRPC 完整方法名，不支持前缀或通配符。
 	SkipMethods []string `json:"skip_methods" yaml:"skip_methods"`
 }
 
 // VerificationOptions 是业务服务接入 go-micro gRPC middleware 时需要的验签配置。
 type VerificationOptions struct {
-	// AuthzVerification 是传给 ServiceContextUnaryInterceptor 的验签规则。
+	// AuthzVerification 是一元和流式拦截器共用的验签规则。
 	AuthzVerification *service.AuthzSignVerificationOptions
-	// AuthzSkipMethods 是传给 ServiceContextUnaryInterceptor 的跳过验签方法列表。
+	// AuthzSkipMethods 是服务配置的免验签方法，装配拦截器时可与库提供的列表合并。
 	AuthzSkipMethods []string
 }
 
@@ -90,7 +90,7 @@ func NewVerificationOptions(cfg *VerificationConfig) (*VerificationOptions, erro
 	// 返回 middleware 可直接使用的 options。
 	return &VerificationOptions{
 		AuthzVerification: verification,
-		AuthzSkipMethods:  cloneStrings(cfg.SkipMethods),
+		AuthzSkipMethods:  normalizeSkipMethods(cfg.SkipMethods),
 	}, nil
 }
 
@@ -131,6 +131,7 @@ func LoadEd25519PublicKey(path string) (ed25519.PublicKey, error) {
 	return publicKey, nil
 }
 
+// parseClockSkew 将验签时钟偏差限制在零到五秒之间。
 func parseClockSkew(value string) (time.Duration, error) {
 	// 未配置时使用默认时钟偏差。
 	value = strings.TrimSpace(value)
@@ -150,19 +151,16 @@ func parseClockSkew(value string) (time.Duration, error) {
 	return clockSkew, nil
 }
 
-func cloneStrings(values []string) []string {
-	// 空切片直接返回 nil，减少后续配置判断分支。
+// normalizeSkipMethods 复制免验签方法列表，去除首尾空白并跳过空项。
+func normalizeSkipMethods(values []string) []string {
 	if len(values) == 0 {
 		return nil
 	}
-	// 复制切片，避免调用方后续修改配置影响 middleware。
 	cloned := make([]string, 0, len(values))
 	for _, value := range values {
-		// 跳过空 method，避免误配置无意义跳过规则。
 		if value = strings.TrimSpace(value); value != "" {
 			cloned = append(cloned, value)
 		}
 	}
-	// 返回独立切片。
 	return cloned
 }

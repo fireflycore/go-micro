@@ -21,11 +21,21 @@ import (
 // TestActualEntryBinding 验证以适配器实际方法校验投递绑定，非业务入口跳过验签但不建立可信身份。
 func TestActualEntryBinding(t *testing.T) {
 	v := contextTestOptions()
-	i := NewServiceContextUnaryInterceptor(ServiceContextInterceptorOptions{ServiceAppId: "B", ServiceInstanceId: "local", AuthzVerification: &v, AuthzSkipMethods: []string{"/health"}})
+	i := NewServiceContextUnaryInterceptor(ServiceContextInterceptorOptions{
+		ServiceAppId:      "B",
+		ServiceInstanceId: "local",
+		AuthzVerification: &v,
+		AuthzSkipMethods:  []string{"/health"},
+	})
 	for _, path := range []string{"/items.Service/Get", "/other", "/health"} {
 		md := metadata.Pairs(constant.AuthzSign, signContextTestClaims(t, contextTestClaims()), constant.XRealIp, "forged")
 		ctx := metadata.NewIncomingContext(context.Background(), md)
-		ctx = peer.NewContext(ctx, &peer.Peer{Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1}})
+		ctx = peer.NewContext(ctx, &peer.Peer{
+			Addr: &net.TCPAddr{
+				IP:   net.ParseIP("192.0.2.1"),
+				Port: 1,
+			},
+		})
 		called := false
 		_, err := i(ctx, nil, &grpc.UnaryServerInfo{FullMethod: path}, func(ctx context.Context, _ any) (any, error) {
 			called = true
@@ -54,8 +64,10 @@ func TestActualEntryBinding(t *testing.T) {
 
 // testServerStream 只替换测试流的上下文，无需建立网络连接。
 type testServerStream struct {
-	grpc.ServerStream                 // 保留流接口；本测试不执行消息收发。
-	ctx               context.Context // 模拟原始入站上下文及其取消信号。
+	// 保留流接口；本测试不执行消息收发。
+	grpc.ServerStream
+	// 模拟原始入站上下文及其取消信号。
+	ctx context.Context
 }
 
 func (s *testServerStream) Context() context.Context { return s.ctx }
@@ -64,15 +76,20 @@ func (s *testServerStream) Context() context.Context { return s.ctx }
 func TestStreamingContextBindingAndCancellation(t *testing.T) {
 	v := contextTestOptions()
 	interceptor := NewServiceContextStreamInterceptor(ServiceContextInterceptorOptions{
-		ServiceAppId: "B", AuthzVerification: &v,
-		TrustedClientIP: func(context.Context, metadata.MD) string { return "trusted" },
+		ServiceAppId:      "B",
+		AuthzVerification: &v,
+		TrustedClientIP:   func(context.Context, metadata.MD) string { return "trusted" },
 	})
 	parent, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	md := metadata.Pairs(constant.AuthzSign, signContextTestClaims(t, contextTestClaims()), constant.UserAuthority, "secret")
 	stream := &testServerStream{ctx: metadata.NewIncomingContext(parent, md)}
 	called := false
-	err := interceptor(nil, stream, &grpc.StreamServerInfo{FullMethod: "/items.Service/Get", IsClientStream: true, IsServerStream: true}, func(_ any, s grpc.ServerStream) error {
+	err := interceptor(nil, stream, &grpc.StreamServerInfo{
+		FullMethod:     "/items.Service/Get",
+		IsClientStream: true,
+		IsServerStream: true,
+	}, func(_ any, s grpc.ServerStream) error {
 		called = true
 		c := service.MustFromContext(s.Context())
 		if c.ServicePath != "/items.Service/Get" || c.InvokeAppId != "A" || c.ClientIp != "trusted" {
@@ -109,10 +126,26 @@ var contextTestKey = ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 // contextTestClaims 只保留本包使用的服务主体加用户样本，独立表达 HTTP 授权与 gRPC 投递。
 func contextTestClaims() map[string]any {
 	return map[string]any{
-		"iss": "firefly-authz", "sub": "A", "subject_type": "service", "subject_app_id": "A", "invoke_service_app_id": "A",
-		"method": "POST", "path": "/v1/items", "service_app_id": "B", "service_method": "GRPC", "service_path": "/items.Service/Get",
-		"decision": "allow", "decision_id": "decision", "iat": contextTestNow.Unix(), "exp": contextTestNow.Unix() + 60,
-		"user_context": map[string]any{"session": "secret-session", "user_id": "user", "app_id": "login-app", "tenant_id": "user-tenant"},
+		"iss":                   "firefly-authz",
+		"sub":                   "A",
+		"subject_type":          "service",
+		"subject_app_id":        "A",
+		"invoke_service_app_id": "A",
+		"method":                "POST",
+		"path":                  "/v1/items",
+		"service_app_id":        "B",
+		"service_method":        "GRPC",
+		"service_path":          "/items.Service/Get",
+		"decision":              "allow",
+		"decision_id":           "decision",
+		"iat":                   contextTestNow.Unix(),
+		"exp":                   contextTestNow.Unix() + 60,
+		"user_context": map[string]any{
+			"session":   "secret-session",
+			"user_id":   "user",
+			"app_id":    "login-app",
+			"tenant_id": "user-tenant",
+		},
 	}
 }
 
@@ -131,15 +164,23 @@ func signContextTestClaims(t *testing.T, claims map[string]any) string {
 // contextTestOptions 的预期绑定来自本地测试入口，不读取待验证的 claims。
 func contextTestOptions() service.AuthzSignVerificationOptions {
 	return service.AuthzSignVerificationOptions{
-		PublicKeys: map[string]ed25519.PublicKey{"default": contextTestKey.Public().(ed25519.PublicKey)}, Issuer: "firefly-authz",
-		ExpectedServiceAppId: "B", ExpectedServiceMethod: "GRPC", ExpectedServicePath: "/items.Service/Get",
-		Now: func() time.Time { return contextTestNow },
+		PublicKeys: map[string]ed25519.PublicKey{
+			"default": contextTestKey.Public().(ed25519.PublicKey),
+		},
+		Issuer:                "firefly-authz",
+		ExpectedServiceAppId:  "B",
+		ExpectedServiceMethod: "GRPC",
+		ExpectedServicePath:   "/items.Service/Get",
+		Now:                   func() time.Time { return contextTestNow },
 	}
 }
 
 // TestMissingVerificationFailsClosed 验证 unary 与 stream 都不把漏装配置当作全局豁免。
 func TestMissingVerificationFailsClosed(t *testing.T) {
-	options := ServiceContextInterceptorOptions{ServiceAppId: "B", AuthzSkipMethods: []string{"/health"}}
+	options := ServiceContextInterceptorOptions{
+		ServiceAppId:     "B",
+		AuthzSkipMethods: []string{"/health"},
+	}
 	unary := NewServiceContextUnaryInterceptor(options)
 	stream := NewServiceContextStreamInterceptor(options)
 	for _, path := range []string{"/items.Service/Get", "/health/extra", "/health"} {
@@ -157,10 +198,15 @@ func TestMissingVerificationFailsClosed(t *testing.T) {
 				check(ctx)
 				return nil, nil
 			})
-			streamErr := stream(nil, &testServerStream{ctx: ctx}, &grpc.StreamServerInfo{FullMethod: path}, func(_ any, s grpc.ServerStream) error {
-				check(s.Context())
-				return nil
-			})
+			streamErr := stream(
+				nil,
+				&testServerStream{ctx: ctx},
+				&grpc.StreamServerInfo{FullMethod: path},
+				func(_ any, s grpc.ServerStream) error {
+					check(s.Context())
+					return nil
+				},
+			)
 			if path == "/health" {
 				if unaryErr != nil || streamErr != nil || calls != 2 {
 					t.Fatalf("independent entry failed: unary=%v stream=%v calls=%d", unaryErr, streamErr, calls)

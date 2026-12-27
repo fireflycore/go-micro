@@ -32,7 +32,9 @@ type UserContext struct {
 }
 
 // 格式化输出不展开用户身份，防止 session 被默认日志带出。
-func (UserContext) String() string   { return "UserContext{session:redacted}" }
+func (UserContext) String() string { return "UserContext{session:redacted}" }
+
+// GoString 避免使用 %#v 格式化时泄露用户会话中的敏感信息。
 func (UserContext) GoString() string { return "UserContext{session:redacted}" }
 
 // TraceContext 仅用于入口日志快照，不替代 context.Context 中的活动 span。
@@ -185,7 +187,9 @@ func buildIncomingContext(ctx context.Context, in *IncomingContext, options Buil
 
 	o := *options.AuthzVerification
 	// 绑定比较必须使用本地服务与实际入口，覆盖选项中可能残留的预设值。
-	o.ExpectedServiceAppId, o.ExpectedServiceMethod, o.ExpectedServicePath = options.ServiceAppId, in.ServiceMethod, in.ServicePath
+	o.ExpectedServiceAppId = options.ServiceAppId
+	o.ExpectedServiceMethod = in.ServiceMethod
+	o.ExpectedServicePath = in.ServicePath
 	sign, err := VerifyAuthzSign(in.AuthzSignJWS, o)
 	if err != nil {
 		return nil, err
@@ -200,7 +204,8 @@ func buildIncomingContext(ctx context.Context, in *IncomingContext, options Buil
 	value.InvokeAppId = sign.InvokeServiceAppId
 	// 无已认证上一跳服务时，不保留客户端伪造的 Invoke 入口记录。
 	if value.InvokeAppId != "" {
-		value.InvokeMethod, value.InvokePath = in.InvokeMethod, in.InvokePath
+		value.InvokeMethod = in.InvokeMethod
+		value.InvokePath = in.InvokePath
 	}
 
 	return value, nil
@@ -209,14 +214,27 @@ func buildIncomingContext(ctx context.Context, in *IncomingContext, options Buil
 // contextFromIncoming 只映射本地事实与观测值，不提升明文身份头的可信度。
 func contextFromIncoming(ctx context.Context, in *IncomingContext, o BuildContextOptions) *Context {
 	value := &Context{
-		ServiceAppId: o.ServiceAppId, ServiceInstanceId: o.ServiceInstanceId, ServiceMethod: in.ServiceMethod, ServicePath: in.ServicePath,
-		AppLanguage: in.AppLanguage, AppVersion: in.AppVersion, SystemType: in.SystemType, SystemName: in.SystemName, SystemVersion: in.SystemVersion,
-		ClientType: in.ClientType, ClientName: in.ClientName, ClientVersion: in.ClientVersion, ClientIp: in.ClientIp,
+		ServiceAppId:      o.ServiceAppId,
+		ServiceInstanceId: o.ServiceInstanceId,
+		ServiceMethod:     in.ServiceMethod,
+		ServicePath:       in.ServicePath,
+		AppLanguage:       in.AppLanguage,
+		AppVersion:        in.AppVersion,
+		SystemType:        in.SystemType,
+		SystemName:        in.SystemName,
+		SystemVersion:     in.SystemVersion,
+		ClientType:        in.ClientType,
+		ClientName:        in.ClientName,
+		ClientVersion:     in.ClientVersion,
+		ClientIp:          in.ClientIp,
 	}
 
 	sc := trace.SpanContextFromContext(ctx)
 	if sc.IsValid() {
-		value.TraceContext = &TraceContext{TraceId: sc.TraceID().String(), SpanId: sc.SpanID().String()}
+		value.TraceContext = &TraceContext{
+			TraceId: sc.TraceID().String(),
+			SpanId:  sc.SpanID().String(),
+		}
 	}
 
 	return value
@@ -293,11 +311,14 @@ func TrustedLogIdentity(ctx context.Context) LogIdentity {
 	}
 
 	i := LogIdentity{
-		ServiceAppId: c.ServiceAppId, ServiceInstanceId: c.ServiceInstanceId,
+		ServiceAppId:      c.ServiceAppId,
+		ServiceInstanceId: c.ServiceInstanceId,
 	}
 
 	if c.UserContext != nil {
-		i.UserId, i.AppId, i.TenantId = c.UserContext.UserId, c.UserContext.AppId, c.UserContext.TenantId
+		i.UserId = c.UserContext.UserId
+		i.AppId = c.UserContext.AppId
+		i.TenantId = c.UserContext.TenantId
 	}
 
 	return i

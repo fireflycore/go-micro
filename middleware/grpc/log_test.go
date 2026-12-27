@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	health "google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func TestNewAccessLoggerSkipsHealthCheckByDefault(t *testing.T) {
@@ -22,7 +23,7 @@ func TestNewAccessLoggerSkipsHealthCheckByDefault(t *testing.T) {
 	_, err := interceptor(
 		context.Background(),
 		map[string]string{"k": "v"},
-		&grpc.UnaryServerInfo{FullMethod: grpcHealthCheckFullMethod},
+		&grpc.UnaryServerInfo{FullMethod: health.Health_Check_FullMethodName},
 		func(ctx context.Context, req any) (any, error) {
 			handlerCalled = true
 			return map[string]string{"status": "ok"}, nil
